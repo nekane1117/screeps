@@ -452,7 +452,7 @@ function findBuildTarget(creep: Builder) {
           }
         }
       };
-      return getPriority() * 1000000 + (s.progressTotal - s.progress) * (s.pos.getRangeTo(creep) + 1);
+      return getPriority() * 1000000 + (s.progressTotal - s.progress) * (s.pos.getRangeTo(getMainSpawn(creep.room) || creep) + 1);
     })
     .first()?.id;
 }

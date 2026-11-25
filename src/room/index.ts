@@ -99,8 +99,9 @@ export function roomBehavior(room: Room) {
 
   // defender
   if (
+    (room.controller?.safeMode || 0) < CREEP_LIFE_TIME &&
     room.energyAvailable >= room.energyCapacityAvailable * 0.9 &&
-    (getCreepsInRoom(room).defender?.length || 0) === 0 &&
+    (getCreepsInRoom(room).defender?.length || 0) < 2 &&
     room.find(FIND_HOSTILE_CREEPS).length > 0
   ) {
     const spawn = _(getSpawnsInRoom(room))
@@ -370,9 +371,9 @@ function checkSpawnBuilder(room: Room) {
 
   // 要求WORK数
   // 建設地がないときは1(たぶん維持するのにいる)
-  // 建設地があるときは最大(ソース当たり２個)
+  // 建設地があるときは最大(ソース当たり２個 * バッファ2倍)
   // 0になっちゃわないように１を維持
-  const requireWorkCount = getSitesInRoom(room).length === 0 ? 1 : Math.max(1, findMyStructures(room).source.length * 2);
+  const requireWorkCount = getSitesInRoom(room).length === 0 ? 1 : Math.max(1, findMyStructures(room).source.length * 2 * 2);
 
   /**
    * ビルダーの数が要求WORK数未満

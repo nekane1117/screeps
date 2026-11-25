@@ -52,12 +52,18 @@ const behavior: StructureBehavior = (controller: Structure) => {
   if (mainSpawn) {
     // コントローラ用コンテナ(建設中含む)
     const myContainer = getContollerContainer(controller);
-
+    const constructionSites = getSitesInRoom(controller.room);
     const upgraderBody = getUpgraderBody(controller.room);
 
     if (myContainer) {
       // 建設済みかつあれこれ足りてる時だけ作る
-      if (harvester.length > 0 && carrier.length > 0 && upgraderBody.length && controller.room.energyAvailable === controller.room.energyCapacityAvailable) {
+      if (
+        harvester.length > 0 &&
+        carrier.length > 0 &&
+        upgraderBody.length &&
+        constructionSites.length === 0 &&
+        controller.room.energyAvailable === controller.room.energyCapacityAvailable
+      ) {
         const spawn = _(getSpawnsInRoom(controller.room)).find((s) => !s.spawning);
         if (spawn) {
           spawn.spawnCreep(upgraderBody, `U_${controller.room.name}_${Game.time}`, {
@@ -73,7 +79,7 @@ const behavior: StructureBehavior = (controller: Structure) => {
       // 居ないかつコンテナができてて空いているかつストレージにいっぱいあるときはもっと持ってこさせる
       if (
         upgradeHauler.length == 0 &&
-        getSitesInRoom(controller.room).length === 0 &&
+        constructionSites.length === 0 &&
         controller.room.energyAvailable === controller.room.energyCapacityAvailable &&
         "store" in myContainer &&
         myContainer.store.energy / myContainer.store.getCapacity(RESOURCE_ENERGY) < 0.2

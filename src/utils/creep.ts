@@ -84,6 +84,10 @@ export const IDEAL_BODY: Record<ROLES, BodyPartConstant[]> = Object.freeze({
     return b[i % b.length];
   }),
   claimer: [CLAIM, MOVE],
+  dismantler: _.range(50).map((i) => {
+    const b = [MOVE, CARRY, MOVE, WORK];
+    return b[i % b.length];
+  }),
   hauler: [],
   carrier: [],
   labManager: [MOVE, CARRY, CARRY],
@@ -450,6 +454,7 @@ const DEFAULT_CREEP_RANGE: Record<ROLES, number> = {
   carrier: 1,
   claimer: 1,
   defender: 3,
+  dismantler: 1,
   gatherer: 1,
   harvester: 1,
   hauler: 1,
