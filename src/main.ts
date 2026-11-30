@@ -2,9 +2,9 @@ import flags from "./flags";
 import { behaviors } from "./roles";
 import { roomBehavior } from "./room";
 import structures from "./structures";
-import { RETURN_CODE_DECODER, toColor } from "./utils/creep";
 import { findMyStructures, getRoadUsage, isHighway, logUsage } from "./utils";
 import { ObjectKeys } from "./utils/common";
+import { RETURN_CODE_DECODER, toColor } from "./utils/creep";
 
 module.exports.loop = function () {
   console.log(`start ${Game.time}`);

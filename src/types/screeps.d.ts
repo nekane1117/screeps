@@ -153,8 +153,8 @@ declare interface RoomMemory {
   }>;
   /** Measure carry size */
   analysis?: Partial<{
-    upgradePerTick: number;
-    buildPerTick: number;
+    upgradePerTick: number[];
+    buildPerTick: number[];
   }>;
   roadMap: Partial<Record<number, number>>;
 
