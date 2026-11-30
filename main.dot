@@ -7,7 +7,11 @@ strict digraph "dependency-cruiser output"{
     subgraph "cluster_node_modules" {label="node_modules" subgraph "cluster_node_modules/@types" {label="@types" "node_modules/@types/screeps" [label=<screeps> tooltip="screeps" URL="https://www.npmjs.com/package/@types/screeps" shape="box3d" fillcolor="#c40b0a1a" fontcolor="#c40b0a"] } }
     subgraph "cluster_src" {label="src" "src/constants.ts" [label=<constants.ts> tooltip="constants.ts" URL="src/constants.ts" fillcolor="#ddfeff"] }
     "src/constants.ts" -> "src/utils/common.ts" [xlabel="no-circular" tooltip="no-circular" arrowhead="normalnoneodot" fontcolor="orange" color="orange"]
+    subgraph "cluster_src" {label="src" subgraph "cluster_src/flags" {label="flags" "src/flags/brown.ts" [label=<brown.ts> tooltip="brown.ts" URL="src/flags/brown.ts" fillcolor="#ddfeff"] } }
+    "src/flags/brown.ts" -> "src/utils/index.ts"
+    "src/flags/brown.ts" -> "src/utils/creep.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/flags" {label="flags" "src/flags/index.ts" [label=<index.ts> tooltip="index.ts" URL="src/flags/index.ts" fillcolor="#ddfeff"] } }
+    "src/flags/index.ts" -> "src/flags/brown.ts"
     "src/flags/index.ts" -> "src/flags/orange.ts"
     "src/flags/index.ts" -> "src/flags/purple.ts"
     "src/flags/index.ts" -> "src/flags/red.ts"
@@ -39,6 +43,8 @@ strict digraph "dependency-cruiser output"{
     "src/roles/claimer.ts" -> "src/utils/creep.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/roles" {label="roles" "src/roles/defender.ts" [label=<defender.ts> tooltip="defender.ts" URL="src/roles/defender.ts" fillcolor="#ddfeff"] } }
     "src/roles/defender.ts" -> "src/utils/creep.ts"
+    subgraph "cluster_src" {label="src" subgraph "cluster_src/roles" {label="roles" "src/roles/dismantler.ts" [label=<dismantler.ts> tooltip="dismantler.ts" URL="src/roles/dismantler.ts" fillcolor="#ddfeff"] } }
+    "src/roles/dismantler.ts" -> "src/utils/creep.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/roles" {label="roles" "src/roles/gatherer.ts" [label=<gatherer.ts> tooltip="gatherer.ts" URL="src/roles/gatherer.ts" fillcolor="#ddfeff"] } }
     "src/roles/gatherer.ts" -> "src/utils/index.ts"
     "src/roles/gatherer.ts" -> "src/utils/creep.ts"
@@ -54,6 +60,7 @@ strict digraph "dependency-cruiser output"{
     "src/roles/index.ts" -> "src/roles/carrier.ts"
     "src/roles/index.ts" -> "src/roles/claimer.ts"
     "src/roles/index.ts" -> "src/roles/defender.ts"
+    "src/roles/index.ts" -> "src/roles/dismantler.ts"
     "src/roles/index.ts" -> "src/roles/gatherer.ts"
     "src/roles/index.ts" -> "src/roles/harvester.ts"
     "src/roles/index.ts" -> "src/roles/hauler.ts"
@@ -90,6 +97,7 @@ strict digraph "dependency-cruiser output"{
     "src/room/source.ts" -> "src/utils/index.ts"
     "src/room/source.ts" -> "src/utils/creep.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/structures" {label="structures" "src/structures/controller.ts" [label=<controller.ts> tooltip="controller.ts" URL="src/structures/controller.ts" fillcolor="#ddfeff"] } }
+    "src/structures/controller.ts" -> "src/constants.ts"
     "src/structures/controller.ts" -> "src/utils/index.ts"
     "src/structures/controller.ts" -> "src/utils/creep.ts"
     "src/structures/controller.ts" -> "src/structures/util.ts"

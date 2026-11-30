@@ -74,7 +74,7 @@ export default function behaviors(terminal: Structure) {
       memory.reserved = undefined;
     } else {
       // bucketが500を切ってるときは何もしない
-      if (Game.cpu.bucket < 500) {
+      if (Game.cpu.bucket < 5000) {
         return OK;
       }
 

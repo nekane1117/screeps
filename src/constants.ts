@@ -2,6 +2,8 @@ import { ObjectEntries, ObjectKeys } from "./utils/common";
 
 export const TERMINAL_LIMIT = 10000;
 
+export const STORAGE_ENERGY_RESERVE = 50000;
+
 export const COMMODITY_INGREDIENTS = _(ObjectEntries(COMMODITIES))
   .map(([key, value]) => {
     return [key, ...ObjectKeys(value.components)];

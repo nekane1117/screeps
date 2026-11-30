@@ -17,7 +17,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
 
   if (
     creep.memory.targetId ||
-    (creep.memory.targetId = creep.pos.findClosestByRange(FIND_HOSTILE_CREEPS)?.id) ||
+    (creep.memory.targetId = creep.pos.findClosestByRange(FIND_HOSTILE_CREEPS, { filter: (c) => c.owner.username === "Invader" })?.id) ||
     (creep.memory.targetId = creep.pos.findClosestByRange(FIND_HOSTILE_STRUCTURES)?.id)
   ) {
     const target = Game.getObjectById(creep.memory.targetId);
