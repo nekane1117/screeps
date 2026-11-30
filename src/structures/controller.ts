@@ -1,3 +1,4 @@
+import { STORAGE_ENERGY_RESERVE } from "../constants";
 import { findMyStructures, getSitesInRoom, getSpawnsInRoom } from "../utils";
 import { filterBodiesByCost, getCreepsInRoom, getMainSpawn, toColor } from "../utils/creep";
 import { StructureBehavior } from "./util";
@@ -36,9 +37,9 @@ const behavior: StructureBehavior = (controller: Structure) => {
     `energy  : ${controller.room.energyAvailable} / ${controller.room.energyCapacityAvailable}`,
     `bucket  : ${Game.cpu.bucket?.toLocaleString()}`,
     `progress:${(controller.progressTotal - controller.progress).toLocaleString()}`,
-    `upgrade : ${upgradeRate.toFixed(1)}/t (${Math.round((upgradeRate / income) * 100)}%) ETA ${upgradeRate > 0 ? `${Math.round(upgradeRemain / upgradeRate).toLocaleString()}t${Memory.msPerTick ? ` (${(((upgradeRemain / upgradeRate) * Memory.msPerTick) / 3600000).toFixed(1)}h)` : ""}` : "-"}`,
-    sites.length
-      ? `build : ${buildRate.toFixed(1)}/t (${Math.round((buildRate / income) * 100)}%) ETA ${buildRate > 0 ? `${Math.round(buildRemain / buildRate).toLocaleString()}t${Memory.msPerTick ? ` (${(((buildRemain / buildRate) * Memory.msPerTick) / 3600000).toFixed(1)}h)` : ""}` : "-"}`
+    `upgrade : ${upgradeRate.toFixed(1)}/t (${Math.round((upgradeRate / income) * 100)}%) ETA ${upgradeRate > 0.1 ? `${Math.round(upgradeRemain / upgradeRate).toLocaleString()}t${Memory.msPerTick ? ` (${(((upgradeRemain / upgradeRate) * Memory.msPerTick) / 3600000).toFixed(1)}h)` : ""}` : "-"}`,
+    buildRate >= 1
+      ? `build : ${buildRate.toFixed(1)}/t (${Math.round((buildRate / income) * 100)}%) ETA ${buildRate > 0.1 ? `${Math.round(buildRemain / buildRate).toLocaleString()}t${Memory.msPerTick ? ` (${(((buildRemain / buildRate) * Memory.msPerTick) / 3600000).toFixed(1)}h)` : ""}` : "-"}`
       : undefined,
     `tick    : ${Memory.msPerTick ? `${(Memory.msPerTick / 1000).toFixed(2)}s (${Math.round(3600000 / Memory.msPerTick).toLocaleString()}/h)` : "-"}`,
   ]);
@@ -58,6 +59,7 @@ const behavior: StructureBehavior = (controller: Structure) => {
     if (myContainer) {
       // 建設済みかつあれこれ足りてる時だけ作る
       if (
+        (!controller.room.storage || controller.room.storage.store.energy > STORAGE_ENERGY_RESERVE) &&
         harvester.length > 0 &&
         carrier.length > 0 &&
         upgraderBody.length &&
@@ -78,6 +80,7 @@ const behavior: StructureBehavior = (controller: Structure) => {
 
       // 居ないかつコンテナができてて空いているかつストレージにいっぱいあるときはもっと持ってこさせる
       if (
+        (!controller.room.storage || controller.room.storage.store.energy > STORAGE_ENERGY_RESERVE) &&
         upgradeHauler.length == 0 &&
         constructionSites.length === 0 &&
         controller.room.energyAvailable === controller.room.energyCapacityAvailable &&
@@ -186,6 +189,9 @@ function updateEventAnalysis(room: Room) {
         case EVENT_BUILD:
           a[EVENT_BUILD] += c.data.amount;
           break;
+        case EVENT_REPAIR:
+          a[EVENT_REPAIR] += c.data.energySpent;
+          break;
         case EVENT_UPGRADE_CONTROLLER:
           a[EVENT_UPGRADE_CONTROLLER] += c.data.energySpent;
           break;
@@ -211,7 +217,7 @@ function updateEventAnalysis(room: Room) {
   );
 
   memory.analysis.upgradePerTick = (memory.analysis.upgradePerTick * border + spent[EVENT_UPGRADE_CONTROLLER]) / (border + 1);
-  memory.analysis.buildPerTick = (memory.analysis.buildPerTick * border + spent[EVENT_BUILD]) / (border + 1);
+  memory.analysis.buildPerTick = (memory.analysis.buildPerTick * border + spent[EVENT_REPAIR] + spent[EVENT_BUILD]) / (border + 1);
 }
 
 function getUpgraderBody(room: Room): BodyPartConstant[] {

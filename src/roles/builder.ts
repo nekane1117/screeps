@@ -210,7 +210,15 @@ const behavior: CreepBehavior = (creep: Creeps) => {
                 case OK:
                   // 成功したら同じ種類で近くの一番壊れてるやつにリタゲする
                   creep.memory.repairId = _(
-                    creep.pos.findInRange(FIND_STRUCTURES, 4, { filter: (s) => s.structureType === target.structureType && s.hits < s.hitsMax }),
+                    creep.pos.findInRange(FIND_STRUCTURES, 4, {
+                      filter: (s) => {
+                        return (
+                          s.pos.lookFor(LOOK_FLAGS).filter((f) => f.color === COLOR_BROWN).length === 0 &&
+                          s.structureType === target.structureType &&
+                          s.hits < s.hitsMax
+                        );
+                      },
+                    }),
                   ).min((s) => s.hits)?.id;
                   return moveMeTo(target, { range: 3 });
                 default:
@@ -329,7 +337,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
     // #endregion
   }
   // withdraw
-  withdrawBy(creep, ["harvester", "upgrader", "hauler"]);
+  withdrawBy(creep, ["harvester", "upgrader", "hauler", "dismantler"]);
 
   // 落っこちてるものを拾う
   pickUpAll(creep);
@@ -471,6 +479,12 @@ function findRepairTarget(creep: Builder) {
 
   return _(
     all.filter((s) => {
+      // 解体旗があるマスは無視
+      const dismantleFlags = s.pos.lookFor(LOOK_FLAGS).filter((f) => f.color === COLOR_BROWN);
+      if (dismantleFlags.length) {
+        return false;
+      }
+
       // 閾値
       if (s.structureType === STRUCTURE_ROAD && terrain.get(s.pos.x, s.pos.y) !== TERRAIN_MASK_WALL && getRoadUsage(s.room, s.pos) < 0) {
         return false;

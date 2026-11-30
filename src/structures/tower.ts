@@ -7,12 +7,15 @@ export default function behaviors(tower: Structure) {
   }
 
   // https://docs.screeps.com/simultaneous-actions.html
-  const target = _(tower.pos.findInRange(FIND_HOSTILE_CREEPS, 5))
-    .sort((c) => c.getActiveBodyparts(HEAL))
-    .reverse()
-    .first();
-  if (target) {
-    tower.attack(target);
+  if ((tower.room.controller?.safeMode || 0) === 0) {
+    const target = _(tower.room.find(FIND_HOSTILE_CREEPS))
+      .filter((c) => c.owner.username === "Invader")
+      .sort((c) => c.getActiveBodyparts(HEAL))
+      .reverse()
+      .first();
+    if (target) {
+      tower.attack(target);
+    }
   }
 
   // repair

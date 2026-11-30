@@ -84,10 +84,7 @@ export const IDEAL_BODY: Record<ROLES, BodyPartConstant[]> = Object.freeze({
     return b[i % b.length];
   }),
   claimer: [CLAIM, MOVE],
-  dismantler: _.range(50).map((i) => {
-    const b = [MOVE, CARRY, MOVE, WORK];
-    return b[i % b.length];
-  }),
+  dismantler: [],
   hauler: [],
   carrier: [],
   labManager: [MOVE, CARRY, CARRY],

@@ -2,7 +2,7 @@ import flags from "./flags";
 import { behaviors } from "./roles";
 import { roomBehavior } from "./room";
 import structures from "./structures";
-import { toColor } from "./utils/creep";
+import { RETURN_CODE_DECODER, toColor } from "./utils/creep";
 import { findMyStructures, getRoadUsage, isHighway, logUsage } from "./utils";
 import { ObjectKeys } from "./utils/common";
 
@@ -29,7 +29,12 @@ module.exports.loop = function () {
 
     // Flag -> Room -> Spawn -> Container -> Creep
     logUsage("flags", () => {
-      Object.values(Game.flags).forEach((flag) => flags[flag.color]?.(flag));
+      Object.values(Game.flags).forEach((flag) => {
+        const result = flags[flag.color]?.(flag);
+        if (result !== OK) {
+          console.log(`${flag.name} ${flag.color} ${result && RETURN_CODE_DECODER[result?.toString()]}`);
+        }
+      });
     });
 
     const creeps = Object.values(Game.creeps).reduce(

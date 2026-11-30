@@ -1,4 +1,4 @@
-import { TRANSFER_THRESHOLD } from "../constants";
+import { STORAGE_ENERGY_RESERVE, TRANSFER_THRESHOLD } from "../constants";
 import { findMyStructures, getCapacityRate, getLabs } from "../utils";
 import { RETURN_CODE_DECODER, customMove, getCreepsInRoom, getMainSpawn, pickUpAll, withdrawBy } from "../utils/creep";
 
@@ -245,7 +245,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
   }
 
   // 通りがかりに奪い取る
-  withdrawBy(creep, ["harvester"]);
+  withdrawBy(creep, ["harvester", "hauler", "dismantler"]);
 
   // 落っこちてるものを拾う
   pickUpAll(creep);
@@ -287,7 +287,7 @@ export function findTransferTarget(room: Room) {
       .filter((l) => l.store.getFreeCapacity(RESOURCE_ENERGY) > 0)
       .run(),
     // storageにキャッシュ
-    (room.storage?.store.energy || 0) < room.energyCapacityAvailable && room.storage?.my ? room.storage : null,
+    (room.storage?.store.energy || 0) < STORAGE_ENERGY_RESERVE && room.storage?.my ? room.storage : null,
     // コントローラー強化
     controllerContaeiner && getCapacityRate(controllerContaeiner) < 0.9 ? controllerContaeiner : null,
     //貯蓄順

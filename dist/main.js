@@ -1,29 +1,5 @@
 "use strict";
 
-// src/flags/orange.ts
-function behavior(flag) {
-  if (flag.pos.lookFor(LOOK_CONSTRUCTION_SITES).length === 0) {
-    return flag.remove();
-  }
-  return OK;
-}
-
-// src/flags/purple.ts
-function behavior2(flag) {
-  if (flag.color !== COLOR_PURPLE) {
-    console.log(`${flag.name} is not purple`);
-    return ERR_INVALID_ARGS;
-  }
-  const room = Game.rooms[flag.pos.roomName];
-  if (room.controller?.my) {
-    room.find(FIND_STRUCTURES).forEach((s) => s.destroy());
-    Object.values(Game.creeps).filter((c) => c.pos.roomName === flag.pos.roomName || c.memory.baseRoom === flag.pos.roomName).forEach((c) => c.suicide());
-    Object.values(Game.constructionSites).filter((c) => c.pos.roomName === flag.pos.roomName).forEach((c) => c.remove());
-    room.controller.unclaim();
-  }
-  flag.remove();
-}
-
 // src/utils/array.ts
 function complexOrder(arr, evaluation) {
   return _(
@@ -37,270 +13,6 @@ function complexOrder(arr, evaluation) {
       return 0 /* KEEP */;
     })
   );
-}
-
-// src/utils/common.ts
-function ObjectKeys(o) {
-  return Object.keys(o || {});
-}
-function ObjectEntries(o) {
-  return Object.entries(o);
-}
-var allResouces = {};
-function getRoomResouces(room) {
-  allResouces = allResouces || {};
-  let roomResouces = allResouces[room.name];
-  if (roomResouces && roomResouces.timestamp === Game.time) {
-    return roomResouces;
-  }
-  roomResouces = allResouces[room.name] = {
-    timestamp: Game.time
-  };
-  const { factory } = findMyStructures(room);
-  for (const storage of _.compact([room.storage, room.terminal, factory, ...getLabs(room).run(), ...getCreepsInRoom(room).labManager || []])) {
-    for (const resource of RESOURCES_ALL) {
-      roomResouces[resource] = (roomResouces[resource] || 0) + (storage.store.getUsedCapacity(resource) ?? 0);
-    }
-  }
-  return roomResouces;
-}
-
-// src/constants.ts
-var COMMODITY_INGREDIENTS = _(ObjectEntries(COMMODITIES)).map(([key, value]) => {
-  return [key, ...ObjectKeys(value.components)];
-}).flatten().uniq();
-var TRANSFER_THRESHOLD = 1e3;
-var LAB_STRATEGY = {
-  builder: RESOURCE_CATALYZED_LEMERGIUM_ACID,
-  mineralHarvester: RESOURCE_CATALYZED_UTRIUM_ALKALIDE,
-  upgrader: RESOURCE_CATALYZED_GHODIUM_ACID
-};
-var REVERSE_REACTIONS = {
-  GH: ["G", "H"],
-  GO: ["G", "O"],
-  GH2O: ["GH", "OH"],
-  XGH2O: ["GH2O", "X"],
-  XGHO2: ["GHO2", "X"],
-  GHO2: ["GO", "OH"],
-  KH: ["H", "K"],
-  LH: ["H", "L"],
-  OH: ["H", "O"],
-  UH: ["H", "U"],
-  ZH: ["H", "Z"],
-  KO: ["K", "O"],
-  ZK: ["K", "Z"],
-  KH2O: ["KH", "OH"],
-  XKH2O: ["KH2O", "X"],
-  XKHO2: ["KHO2", "X"],
-  KHO2: ["KO", "OH"],
-  LO: ["L", "O"],
-  UL: ["L", "U"],
-  LH2O: ["LH", "OH"],
-  XLH2O: ["LH2O", "X"],
-  XLHO2: ["LHO2", "X"],
-  LHO2: ["LO", "OH"],
-  UO: ["O", "U"],
-  ZO: ["O", "Z"],
-  UH2O: ["UH", "OH"],
-  UHO2: ["UO", "OH"],
-  ZH2O: ["ZH", "OH"],
-  ZHO2: ["ZO", "OH"],
-  XUH2O: ["UH2O", "X"],
-  XUHO2: ["UHO2", "X"],
-  G: ["UL", "ZK"],
-  XZH2O: ["X", "ZH2O"],
-  XZHO2: ["X", "ZHO2"],
-  H: void 0,
-  K: void 0,
-  L: void 0,
-  O: void 0,
-  U: void 0,
-  X: void 0,
-  Z: void 0
-};
-var ALL_REACTIONS = _(ObjectKeys(REVERSE_REACTIONS)).sortBy((r) => r === "G" ? 0 : r.length);
-var ROAD_DECAY_AMOUNT_SWAMP = 500;
-var ROAD_DECAY_AMOUNT_WALL = 15e3;
-var ROOM_SIZE = 50;
-
-// src/utils/index.ts
-function getCapacityRate(s, type = RESOURCE_ENERGY) {
-  if ("store" in s) {
-    return s.store.getUsedCapacity(type) / s.store.getCapacity(type);
-  } else {
-    return Infinity;
-  }
-}
-var findMyStructures = (room) => {
-  if (!room.memory.find) {
-    room.memory.find = {};
-  }
-  if (room.memory.find?.[FIND_STRUCTURES]?.time === Game.time) {
-    return room.memory.find[FIND_STRUCTURES].data;
-  } else {
-    return (room.memory.find[FIND_STRUCTURES] = {
-      time: Game.time,
-      data: room.find(FIND_STRUCTURES).reduce(
-        (structures2, s) => {
-          structures2.all.push(s);
-          switch (s.structureType) {
-            case STRUCTURE_CONTROLLER:
-              structures2.controller = s;
-              break;
-            case STRUCTURE_POWER_SPAWN:
-              structures2.powerSpawn = s;
-              break;
-            case STRUCTURE_STORAGE:
-              structures2.storage = s;
-              break;
-            case STRUCTURE_OBSERVER:
-              structures2.observer = s;
-              break;
-            case STRUCTURE_EXTRACTOR:
-              structures2.extractor = s;
-              break;
-            case STRUCTURE_TERMINAL:
-              structures2.terminal = s;
-              break;
-            case STRUCTURE_NUKER:
-              structures2.nuker = s;
-              break;
-            case STRUCTURE_FACTORY:
-              structures2.factory = s;
-              break;
-            default:
-              if (!("my" in s) || s.my) {
-                structures2[s.structureType].push(s);
-              }
-              break;
-          }
-          return structures2;
-        },
-        {
-          all: [],
-          constructedWall: [],
-          container: [],
-          controller: room.controller,
-          extension: [],
-          extractor: void 0,
-          factory: void 0,
-          invaderCore: [],
-          keeperLair: [],
-          lab: [],
-          link: [],
-          nuker: void 0,
-          observer: void 0,
-          portal: [],
-          powerBank: [],
-          powerSpawn: void 0,
-          rampart: [],
-          road: [],
-          spawn: [],
-          storage: room.storage,
-          terminal: room.terminal,
-          tower: [],
-          source: room.find(FIND_SOURCES)
-        }
-      )
-    }).data;
-  }
-};
-function getSpawnsInRoom(r) {
-  const room = _.isString(r) ? Game.rooms[r] : r;
-  if (!room) {
-    return [];
-  }
-  return Object.values(Game.spawns).filter((s) => s.pos.roomName === room.name);
-}
-function getSitesInRoom(r) {
-  const room = _.isString(r) ? Game.rooms[r] : r;
-  if (!room) {
-    return [];
-  }
-  return Object.values(Game.constructionSites).filter((s) => s.pos.roomName === room.name);
-}
-function getSpawnsOrderdByRange(src, maxRooms) {
-  const pos = "pos" in src ? src.pos : src;
-  return _(Object.values(Game.spawns)).map((spawn) => {
-    return {
-      spawn,
-      distance: Game.map.getRoomLinearDistance(pos.roomName, spawn.room.name)
-    };
-  }).filter((s) => s.spawn.room.name === "sim" || s.distance <= (maxRooms || Infinity)).sort(({ spawn: s1, distance: d1 }, { spawn: s2, distance: d2 }) => {
-    const df = d1 - d2;
-    if (df !== 0) {
-      return df;
-    }
-    return pos.getRangeTo(s1) - pos.getRangeTo(s2);
-  }).map((p) => p.spawn);
-}
-function isCompound(resource) {
-  return !!(resource === RESOURCE_GHODIUM || resource.length >= 2 && /^[A-Z]/.exec(resource));
-}
-function getLabs(room) {
-  const lab = findMyStructures(room).lab;
-  return _(lab).map((lab2) => {
-    return Object.assign(lab2, {
-      memory: room.memory.labs[lab2.id]
-    });
-  });
-}
-function getTerminals() {
-  return _(Object.values(Game.rooms)).map(({ terminal }) => {
-    if (terminal) {
-      return Object.assign(terminal, {
-        memory: (Memory.terminals = Memory.terminals || {})[terminal.id] = Memory.terminals[terminal.id] || {}
-      });
-    } else {
-      return void 0;
-    }
-  }).compact().run();
-}
-var indent = -1;
-function logUsage(title, func, threthold = 0.3) {
-  if (indent > 10) {
-    indent = -1;
-  }
-  indent++;
-  const start = Game.cpu.getUsed();
-  const value = func();
-  const used = _.floor(Game.cpu.getUsed() - start, 2);
-  if (used >= threthold) {
-    console.log(`${" ".repeat(indent * 2)}${used} ${title}`);
-  }
-  indent = Math.max(indent - 1, 0);
-  return value;
-}
-function isHighway(room) {
-  const parsed = /^[WE]([0-9]+)[NS]([0-9]+)$/.exec(room.name);
-  return parsed && (Number(parsed[1]) % 10 === 0 || Number(parsed[2]) % 10 === 0);
-}
-function readonly(a) {
-  return a;
-}
-function getDecayAmount(s) {
-  switch (s.structureType) {
-    case STRUCTURE_RAMPART:
-      return RAMPART_DECAY_AMOUNT;
-    case STRUCTURE_CONTAINER:
-      return CONTAINER_DECAY;
-    case STRUCTURE_ROAD:
-      switch (s.room.getTerrain().get(s.pos.x, s.pos.y)) {
-        case TERRAIN_MASK_SWAMP:
-          return ROAD_DECAY_AMOUNT_SWAMP;
-        case TERRAIN_MASK_WALL:
-          return ROAD_DECAY_AMOUNT_WALL;
-        default:
-          return ROAD_DECAY_AMOUNT;
-      }
-    default:
-      return 0;
-  }
-}
-function getRoadUsage(room, pos) {
-  const index = typeof pos === "number" ? pos : pos.y * ROOM_SIZE + pos.x;
-  const value = room.memory.roadMap[index];
-  return value === void 0 ? -10 : value;
 }
 
 // src/utils/creep.ts
@@ -356,12 +68,17 @@ var DIRECTIONS = {
   [BOTTOM]: "BOTTOM",
   [BOTTOM_RIGHT]: "BOTTOM_RIGHT"
 };
+function randomWalk(creep) {
+  const directions = _(DIRECTIONS).keys().map((d) => Number(d)).run();
+  return creep.move(directions[_.random(0, directions.length - 1)]);
+}
 var IDEAL_BODY = Object.freeze({
   builder: _.range(50).map((i) => {
     const b = [MOVE, WORK, MOVE, CARRY];
     return b[i % b.length];
   }),
   claimer: [CLAIM, MOVE],
+  dismantler: [],
   hauler: [],
   carrier: [],
   labManager: [MOVE, CARRY, CARRY],
@@ -667,6 +384,7 @@ var DEFAULT_CREEP_RANGE = {
   carrier: 1,
   claimer: 1,
   defender: 3,
+  dismantler: 1,
   gatherer: 1,
   harvester: 1,
   hauler: 1,
@@ -698,8 +416,328 @@ var REVERSE_BOOSTS = {
   }
 };
 
-// src/flags/red.ts
+// src/utils/common.ts
+function ObjectKeys(o) {
+  return Object.keys(o || {});
+}
+function ObjectEntries(o) {
+  return Object.entries(o);
+}
+var allResouces = {};
+function getRoomResouces(room) {
+  allResouces = allResouces || {};
+  let roomResouces = allResouces[room.name];
+  if (roomResouces && roomResouces.timestamp === Game.time) {
+    return roomResouces;
+  }
+  roomResouces = allResouces[room.name] = {
+    timestamp: Game.time
+  };
+  const { factory } = findMyStructures(room);
+  for (const storage of _.compact([room.storage, room.terminal, factory, ...getLabs(room).run(), ...getCreepsInRoom(room).labManager || []])) {
+    for (const resource of RESOURCES_ALL) {
+      roomResouces[resource] = (roomResouces[resource] || 0) + (storage.store.getUsedCapacity(resource) ?? 0);
+    }
+  }
+  return roomResouces;
+}
+
+// src/constants.ts
+var STORAGE_ENERGY_RESERVE = 5e4;
+var COMMODITY_INGREDIENTS = _(ObjectEntries(COMMODITIES)).map(([key, value]) => {
+  return [key, ...ObjectKeys(value.components)];
+}).flatten().uniq();
+var TRANSFER_THRESHOLD = 1e3;
+var LAB_STRATEGY = {
+  builder: RESOURCE_CATALYZED_LEMERGIUM_ACID,
+  mineralHarvester: RESOURCE_CATALYZED_UTRIUM_ALKALIDE,
+  upgrader: RESOURCE_CATALYZED_GHODIUM_ACID
+};
+var REVERSE_REACTIONS = {
+  GH: ["G", "H"],
+  GO: ["G", "O"],
+  GH2O: ["GH", "OH"],
+  XGH2O: ["GH2O", "X"],
+  XGHO2: ["GHO2", "X"],
+  GHO2: ["GO", "OH"],
+  KH: ["H", "K"],
+  LH: ["H", "L"],
+  OH: ["H", "O"],
+  UH: ["H", "U"],
+  ZH: ["H", "Z"],
+  KO: ["K", "O"],
+  ZK: ["K", "Z"],
+  KH2O: ["KH", "OH"],
+  XKH2O: ["KH2O", "X"],
+  XKHO2: ["KHO2", "X"],
+  KHO2: ["KO", "OH"],
+  LO: ["L", "O"],
+  UL: ["L", "U"],
+  LH2O: ["LH", "OH"],
+  XLH2O: ["LH2O", "X"],
+  XLHO2: ["LHO2", "X"],
+  LHO2: ["LO", "OH"],
+  UO: ["O", "U"],
+  ZO: ["O", "Z"],
+  UH2O: ["UH", "OH"],
+  UHO2: ["UO", "OH"],
+  ZH2O: ["ZH", "OH"],
+  ZHO2: ["ZO", "OH"],
+  XUH2O: ["UH2O", "X"],
+  XUHO2: ["UHO2", "X"],
+  G: ["UL", "ZK"],
+  XZH2O: ["X", "ZH2O"],
+  XZHO2: ["X", "ZHO2"],
+  H: void 0,
+  K: void 0,
+  L: void 0,
+  O: void 0,
+  U: void 0,
+  X: void 0,
+  Z: void 0
+};
+var ALL_REACTIONS = _(ObjectKeys(REVERSE_REACTIONS)).sortBy((r) => r === "G" ? 0 : r.length);
+var ROAD_DECAY_AMOUNT_SWAMP = 500;
+var ROAD_DECAY_AMOUNT_WALL = 15e3;
+var ROOM_SIZE = 50;
+
+// src/utils/index.ts
+function getCapacityRate(s, type = RESOURCE_ENERGY) {
+  if ("store" in s) {
+    return s.store.getUsedCapacity(type) / s.store.getCapacity(type);
+  } else {
+    return Infinity;
+  }
+}
+var findMyStructures = (room) => {
+  if (!room.memory.find) {
+    room.memory.find = {};
+  }
+  if (room.memory.find?.[FIND_STRUCTURES]?.time === Game.time) {
+    return room.memory.find[FIND_STRUCTURES].data;
+  } else {
+    return (room.memory.find[FIND_STRUCTURES] = {
+      time: Game.time,
+      data: room.find(FIND_STRUCTURES).reduce(
+        (structures2, s) => {
+          structures2.all.push(s);
+          switch (s.structureType) {
+            case STRUCTURE_CONTROLLER:
+              structures2.controller = s;
+              break;
+            case STRUCTURE_POWER_SPAWN:
+              structures2.powerSpawn = s;
+              break;
+            case STRUCTURE_STORAGE:
+              structures2.storage = s;
+              break;
+            case STRUCTURE_OBSERVER:
+              structures2.observer = s;
+              break;
+            case STRUCTURE_EXTRACTOR:
+              structures2.extractor = s;
+              break;
+            case STRUCTURE_TERMINAL:
+              structures2.terminal = s;
+              break;
+            case STRUCTURE_NUKER:
+              structures2.nuker = s;
+              break;
+            case STRUCTURE_FACTORY:
+              structures2.factory = s;
+              break;
+            default:
+              if (!("my" in s) || s.my) {
+                structures2[s.structureType].push(s);
+              }
+              break;
+          }
+          return structures2;
+        },
+        {
+          all: [],
+          constructedWall: [],
+          container: [],
+          controller: room.controller,
+          extension: [],
+          extractor: void 0,
+          factory: void 0,
+          invaderCore: [],
+          keeperLair: [],
+          lab: [],
+          link: [],
+          nuker: void 0,
+          observer: void 0,
+          portal: [],
+          powerBank: [],
+          powerSpawn: void 0,
+          rampart: [],
+          road: [],
+          spawn: [],
+          storage: room.storage,
+          terminal: room.terminal,
+          tower: [],
+          source: room.find(FIND_SOURCES)
+        }
+      )
+    }).data;
+  }
+};
+function getSpawnsInRoom(r) {
+  const room = _.isString(r) ? Game.rooms[r] : r;
+  if (!room) {
+    return [];
+  }
+  return Object.values(Game.spawns).filter((s) => s.pos.roomName === room.name);
+}
+function getSitesInRoom(r) {
+  const room = _.isString(r) ? Game.rooms[r] : r;
+  if (!room) {
+    return [];
+  }
+  return Object.values(Game.constructionSites).filter((s) => s.pos.roomName === room.name);
+}
+function getSpawnsOrderdByRange(src, maxRooms) {
+  const pos = "pos" in src ? src.pos : src;
+  return _(Object.values(Game.spawns)).map((spawn) => {
+    return {
+      spawn,
+      distance: Game.map.getRoomLinearDistance(pos.roomName, spawn.room.name)
+    };
+  }).filter((s) => s.spawn.room.name === "sim" || s.distance <= (maxRooms || Infinity)).sort(({ spawn: s1, distance: d1 }, { spawn: s2, distance: d2 }) => {
+    const df = d1 - d2;
+    if (df !== 0) {
+      return df;
+    }
+    return pos.getRangeTo(s1) - pos.getRangeTo(s2);
+  }).map((p) => p.spawn);
+}
+function isCompound(resource) {
+  return !!(resource === RESOURCE_GHODIUM || resource.length >= 2 && /^[A-Z]/.exec(resource));
+}
+function getLabs(room) {
+  const lab = findMyStructures(room).lab;
+  return _(lab).map((lab2) => {
+    return Object.assign(lab2, {
+      memory: room.memory.labs[lab2.id]
+    });
+  });
+}
+function getTerminals() {
+  return _(Object.values(Game.rooms)).map(({ terminal }) => {
+    if (terminal) {
+      return Object.assign(terminal, {
+        memory: (Memory.terminals = Memory.terminals || {})[terminal.id] = Memory.terminals[terminal.id] || {}
+      });
+    } else {
+      return void 0;
+    }
+  }).compact().run();
+}
+var indent = -1;
+function logUsage(title, func, threthold = 0.3) {
+  if (indent > 10) {
+    indent = -1;
+  }
+  indent++;
+  const start = Game.cpu.getUsed();
+  const value = func();
+  const used = _.floor(Game.cpu.getUsed() - start, 2);
+  if (used >= threthold) {
+    console.log(`${" ".repeat(indent * 2)}${used} ${title}`);
+  }
+  indent = Math.max(indent - 1, 0);
+  return value;
+}
+function isHighway(room) {
+  const parsed = /^[WE]([0-9]+)[NS]([0-9]+)$/.exec(room.name);
+  return parsed && (Number(parsed[1]) % 10 === 0 || Number(parsed[2]) % 10 === 0);
+}
+function readonly(a) {
+  return a;
+}
+function getDecayAmount(s) {
+  switch (s.structureType) {
+    case STRUCTURE_RAMPART:
+      return RAMPART_DECAY_AMOUNT;
+    case STRUCTURE_CONTAINER:
+      return CONTAINER_DECAY;
+    case STRUCTURE_ROAD:
+      switch (s.room.getTerrain().get(s.pos.x, s.pos.y)) {
+        case TERRAIN_MASK_SWAMP:
+          return ROAD_DECAY_AMOUNT_SWAMP;
+        case TERRAIN_MASK_WALL:
+          return ROAD_DECAY_AMOUNT_WALL;
+        default:
+          return ROAD_DECAY_AMOUNT;
+      }
+    default:
+      return 0;
+  }
+}
+function getRoadUsage(room, pos) {
+  const index = typeof pos === "number" ? pos : pos.y * ROOM_SIZE + pos.x;
+  const value = room.memory.roadMap[index];
+  return value === void 0 ? -10 : value;
+}
+
+// src/flags/brown.ts
+function behavior(flag) {
+  if (!flag.room) {
+    return flag.remove();
+  }
+  if (flag.pos.lookFor(LOOK_STRUCTURES).length === 0) {
+    return flag.remove();
+  }
+  const { dismantler = [] } = getCreepsInRoom(flag.room);
+  if (dismantler.length) {
+    return OK;
+  }
+  const unitCost = _.sum(DISMANTLER_BODY_UNIT, (b) => BODYPART_COST[b]);
+  if (flag.room.energyCapacityAvailable < unitCost || flag.room.energyAvailable !== flag.room.energyCapacityAvailable) {
+    return ERR_NOT_ENOUGH_ENERGY;
+  }
+  const spawn = getSpawnsInRoom(flag.room).find((s) => !s.spawning);
+  if (!spawn) {
+    return ERR_NOT_FOUND;
+  }
+  const body = _.range(Math.floor(flag.room.energyAvailable / unitCost)).map(() => DISMANTLER_BODY_UNIT).flat();
+  return spawn.spawnCreep(body, `Di_${flag.room.name}_${Game.time}`, {
+    memory: {
+      role: "dismantler",
+      baseRoom: flag.room.name,
+      mode: "W"
+    }
+  });
+}
+var DISMANTLER_BODY_UNIT = [WORK, WORK, WORK, WORK, MOVE, CARRY];
+
+// src/flags/orange.ts
+function behavior2(flag) {
+  if (flag.pos.lookFor(LOOK_CONSTRUCTION_SITES).length === 0) {
+    return flag.remove();
+  }
+  return OK;
+}
+
+// src/flags/purple.ts
 function behavior3(flag) {
+  if (flag.color !== COLOR_PURPLE) {
+    console.log(`${flag.name} is not purple`);
+    return ERR_INVALID_ARGS;
+  }
+  const room = Game.rooms[flag.pos.roomName];
+  if (room.controller?.my) {
+    room.find(FIND_STRUCTURES).forEach((s) => s.destroy());
+    Object.values(Game.creeps).filter((c) => c.pos.roomName === flag.pos.roomName || c.memory.baseRoom === flag.pos.roomName).forEach((c) => c.suicide());
+    Object.values(Game.constructionSites).filter((c) => c.pos.roomName === flag.pos.roomName).forEach((c) => c.remove());
+    room.controller.unclaim();
+  }
+  flag.remove();
+}
+
+// src/flags/red.ts
+function behavior4(flag) {
   if (flag.color !== COLOR_RED) {
     console.log(`${flag.name} is not red`);
     return ERR_INVALID_ARGS;
@@ -740,21 +778,22 @@ function behavior3(flag) {
 }
 
 // src/flags/white.ts
-function behavior4(flag) {
+function behavior5(flag) {
   flag.pos.lookFor(LOOK_STRUCTURES).forEach((s) => s.destroy());
   flag.remove();
 }
 
 // src/flags/index.ts
 var flags_default = {
-  [COLOR_RED]: behavior3,
-  [COLOR_WHITE]: behavior4,
-  [COLOR_PURPLE]: behavior2,
-  [COLOR_ORANGE]: behavior
+  [COLOR_RED]: behavior4,
+  [COLOR_WHITE]: behavior5,
+  [COLOR_PURPLE]: behavior3,
+  [COLOR_ORANGE]: behavior2,
+  [COLOR_BROWN]: behavior
 };
 
 // src/roles/carrier.ts
-var behavior5 = (creep) => {
+var behavior6 = (creep) => {
   const { room } = creep;
   const moveMeTo = (target, opt) => {
     customMove(creep, target, {
@@ -937,10 +976,10 @@ var behavior5 = (creep) => {
       creep.memory.transferId = void 0;
     }
   }
-  withdrawBy(creep, ["harvester"]);
+  withdrawBy(creep, ["harvester", "hauler", "dismantler"]);
   pickUpAll(creep);
 };
-var carrier_default = behavior5;
+var carrier_default = behavior6;
 function isCarrier(creep) {
   return creep.memory.role === "carrier";
 }
@@ -959,7 +998,7 @@ function findTransferTarget(room) {
     room.terminal?.my && (room.terminal?.store.energy || 0) <= _.floor(TRANSFER_THRESHOLD * 2, -2) ? room.terminal : null,
     ...getLabs(room).filter((l) => l.store.getFreeCapacity(RESOURCE_ENERGY) > 0).run(),
     // storageにキャッシュ
-    (room.storage?.store.energy || 0) < room.energyCapacityAvailable && room.storage?.my ? room.storage : null,
+    (room.storage?.store.energy || 0) < STORAGE_ENERGY_RESERVE && room.storage?.my ? room.storage : null,
     // コントローラー強化
     controllerContaeiner && getCapacityRate(controllerContaeiner) < 0.9 ? controllerContaeiner : null,
     //貯蓄順
@@ -971,7 +1010,7 @@ function findTransferTarget(room) {
 }
 
 // src/roles/builder.ts
-var behavior6 = (creep) => {
+var behavior7 = (creep) => {
   if (!isBuilder(creep)) {
     return console.log(`${creep.name} is not Builder`);
   }
@@ -1103,7 +1142,11 @@ var behavior6 = (creep) => {
                 return moveMeTo(target, { range: 3 });
               case OK:
                 creep.memory.repairId = _(
-                  creep.pos.findInRange(FIND_STRUCTURES, 4, { filter: (s) => s.structureType === target.structureType && s.hits < s.hitsMax })
+                  creep.pos.findInRange(FIND_STRUCTURES, 4, {
+                    filter: (s) => {
+                      return s.pos.lookFor(LOOK_FLAGS).filter((f) => f.color === COLOR_BROWN).length === 0 && s.structureType === target.structureType && s.hits < s.hitsMax;
+                    }
+                  })
                 ).min((s) => s.hits)?.id;
                 return moveMeTo(target, { range: 3 });
               default:
@@ -1203,10 +1246,10 @@ var behavior6 = (creep) => {
       }
     }
   }
-  withdrawBy(creep, ["harvester", "upgrader", "hauler"]);
+  withdrawBy(creep, ["harvester", "upgrader", "hauler", "dismantler"]);
   pickUpAll(creep);
 };
-var builder_default = behavior6;
+var builder_default = behavior7;
 function isBuilder(creep) {
   return creep.memory.role === "builder";
 }
@@ -1296,7 +1339,7 @@ function findBuildTarget(creep) {
         }
       }
     };
-    return getPriority() * 1e6 + (s.progressTotal - s.progress) * (s.pos.getRangeTo(creep) + 1);
+    return getPriority() * 1e6 + (s.progressTotal - s.progress) * (s.pos.getRangeTo(getMainSpawn(creep.room) || creep) + 1);
   }).first()?.id;
 }
 var WALL_ROAD_DECAY = 15e3;
@@ -1309,6 +1352,10 @@ function findRepairTarget(creep) {
   }
   return _(
     all.filter((s) => {
+      const dismantleFlags = s.pos.lookFor(LOOK_FLAGS).filter((f) => f.color === COLOR_BROWN);
+      if (dismantleFlags.length) {
+        return false;
+      }
       if (s.structureType === STRUCTURE_ROAD && terrain.get(s.pos.x, s.pos.y) !== TERRAIN_MASK_WALL && getRoadUsage(s.room, s.pos) < 0) {
         return false;
       }
@@ -1318,7 +1365,7 @@ function findRepairTarget(creep) {
 }
 
 // src/roles/claimer.ts
-var behavior7 = (claimer) => {
+var behavior8 = (claimer) => {
   if (!isClaimer(claimer)) {
     return console.log(`${claimer.name} is not Builder`);
   }
@@ -1357,13 +1404,13 @@ var behavior7 = (claimer) => {
     moveMeTo(target);
   }
 };
-var claimer_default = behavior7;
+var claimer_default = behavior8;
 function isClaimer(creep) {
   return creep.memory.role === "claimer";
 }
 
 // src/roles/defender.ts
-var behavior8 = (creep) => {
+var behavior9 = (creep) => {
   const moveMeTo = (target, opt) => customMove(creep, target, {
     ...opt
   });
@@ -1374,7 +1421,7 @@ var behavior8 = (creep) => {
     const controller = Game.rooms[creep.memory.baseRoom]?.controller;
     return controller && moveMeTo(controller);
   }
-  if (creep.memory.targetId || (creep.memory.targetId = creep.pos.findClosestByRange(FIND_HOSTILE_CREEPS)?.id) || (creep.memory.targetId = creep.pos.findClosestByRange(FIND_HOSTILE_STRUCTURES)?.id)) {
+  if (creep.memory.targetId || (creep.memory.targetId = creep.pos.findClosestByRange(FIND_HOSTILE_CREEPS, { filter: (c) => c.owner.username === "Invader" })?.id) || (creep.memory.targetId = creep.pos.findClosestByRange(FIND_HOSTILE_STRUCTURES)?.id)) {
     const target = Game.getObjectById(creep.memory.targetId);
     if (target) {
       if ("structureType" in target || "body" in target && target.body.filter((b) => b.type === ATTACK).length === 0) {
@@ -1399,7 +1446,7 @@ var behavior8 = (creep) => {
           moveMeTo(target, { range: 3 });
         }
       }
-      if (target) {
+      if ((creep.room.controller?.safeMode || 0) === 0 && target) {
         creep.rangedAttack(target);
         if (creep.pos.isNearTo(target)) {
           if ("structureType" in target) {
@@ -1430,13 +1477,86 @@ var behavior8 = (creep) => {
     }
   }
 };
-var defender_default = behavior8;
+var defender_default = behavior9;
 function isD(creep) {
   return creep.memory.role === "defender";
 }
 
+// src/roles/dismantler.ts
+var behavior10 = (creep) => {
+  if (!isTarget(creep)) {
+    return console.log(`${creep.name} is not Dismantler`);
+  }
+  const checkMode2 = () => {
+    const workUnit = creep.getActiveBodyparts(WORK) / 4;
+    let nextMode = creep.memory.mode;
+    if (creep.store.energy < workUnit) {
+      nextMode = "W";
+    } else if (creep.store.getFreeCapacity(RESOURCE_ENERGY) < workUnit) {
+      nextMode = "D";
+    }
+    if (nextMode !== creep.memory.mode) {
+      creep.memory.mode = nextMode;
+      creep.memory.targetId = void 0;
+      creep.memory.transferId = void 0;
+    }
+  };
+  checkMode2();
+  if (creep.memory.mode === "D") {
+    let storage = creep.memory.transferId && Game.getObjectById(creep.memory.transferId);
+    if (!storage || storage.store.getFreeCapacity(RESOURCE_ENERGY) === 0) {
+      storage = creep.pos.findClosestByRange(FIND_STRUCTURES, { filter: (s) => "store" in s && s.store.getFreeCapacity(RESOURCE_ENERGY) > 0 });
+      if (!storage) {
+        return randomWalk(creep);
+      }
+      creep.memory.transferId = storage?.id;
+    }
+    const transfer = creep.transfer(storage, RESOURCE_ENERGY);
+    switch (transfer) {
+      case ERR_NOT_IN_RANGE:
+        return customMove(creep, storage);
+      case ERR_NO_PATH:
+        creep.memory.transferId = creep.pos.findClosestByPath(FIND_STRUCTURES, {
+          filter: (s) => "store" in s && s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+        })?.id;
+        return ERR_NO_PATH;
+      default:
+        creep.say(RETURN_CODE_DECODER[transfer]);
+    }
+  } else {
+    let target = creep.memory.targetId && Game.getObjectById(creep.memory.targetId);
+    if (!target) {
+      target = creep.pos.findClosestByPath(FIND_STRUCTURES, {
+        filter: (s) => {
+          return s.pos.lookFor(LOOK_FLAGS).filter((f) => f.color === COLOR_BROWN).length;
+        }
+      });
+      creep.memory.targetId = target?.id;
+    }
+    if (!target) {
+      creep.say("NO TARGET");
+      return OK;
+    }
+    const dismantle = creep.dismantle(target);
+    if (dismantle === OK) {
+      return OK;
+    }
+    if (dismantle === ERR_NOT_IN_RANGE) {
+      return customMove(creep, target);
+    } else {
+      creep.memory.targetId = void 0;
+      console.log(`dismantle ${RETURN_CODE_DECODER[dismantle]} ${target.structureType} ${target.id}`);
+      creep.say(RETURN_CODE_DECODER[dismantle]);
+    }
+  }
+};
+var dismantler_default = behavior10;
+var isTarget = (c) => {
+  return c.memory.role === "dismantler";
+};
+
 // src/roles/gatherer.ts
-var behavior9 = (creep) => {
+var behavior11 = (creep) => {
   const { room } = creep;
   const moveMeTo = (target, opt) => {
     customMove(creep, target, {
@@ -1591,13 +1711,13 @@ var behavior9 = (creep) => {
     }
   }
 };
-var gatherer_default = behavior9;
+var gatherer_default = behavior11;
 function isGatherer(creep) {
   return creep.memory.role === "gatherer";
 }
 
 // src/roles/harvester.ts
-var behavior10 = (creep) => {
+var behavior12 = (creep) => {
   if (!isHarvester(creep)) {
     console.log(`${creep.name} is not harvester`);
     return ERR_INVALID_TARGET;
@@ -1706,14 +1826,14 @@ var behavior10 = (creep) => {
     }
   }
 };
-var harvester_default = behavior10;
+var harvester_default = behavior12;
 function isHarvester(c) {
   return "role" in c.memory && c.memory.role === "harvester";
 }
 
 // src/roles/hauler.ts
-var behavior11 = (creep) => {
-  if (!isTarget(creep)) {
+var behavior13 = (creep) => {
+  if (!isTarget2(creep)) {
     console.log(`${creep.name} is not harvester`);
     return ERR_INVALID_TARGET;
   }
@@ -1819,13 +1939,13 @@ var behavior11 = (creep) => {
     }
   }
 };
-var hauler_default = behavior11;
-function isTarget(c) {
+var hauler_default = behavior13;
+function isTarget2(c) {
   return "role" in c.memory && c.memory.role === "hauler";
 }
 
 // src/roles/labManager.ts
-var behavior12 = (creep) => {
+var behavior14 = (creep) => {
   const { room } = creep;
   const terminal = room.terminal;
   if (!terminal) {
@@ -2101,7 +2221,7 @@ var behavior12 = (creep) => {
     }
   }
 };
-var labManager_default = behavior12;
+var labManager_default = behavior14;
 function isLabManager(creep) {
   return creep.memory.role === "labManager";
 }
@@ -2110,7 +2230,7 @@ function isCommodityIngredients(r) {
 }
 
 // src/roles/mineralHarvester.ts
-var behavior13 = (creep) => {
+var behavior15 = (creep) => {
   if (!isM(creep)) {
     return console.log(`${creep.name} is not MineralHarvester`);
   }
@@ -2157,7 +2277,7 @@ var behavior13 = (creep) => {
     work(creep);
   }
 };
-var mineralHarvester_default = behavior13;
+var mineralHarvester_default = behavior15;
 function isM(c) {
   return c.memory.role === "mineralHarvester";
 }
@@ -2275,8 +2395,8 @@ function boost2(creep) {
 }
 
 // src/roles/upgradeHauler.ts
-var behavior14 = (creep) => {
-  if (!isTarget2(creep)) {
+var behavior16 = (creep) => {
+  if (!isTarget3(creep)) {
     console.log(`${creep.name} is not harvester`);
     return ERR_INVALID_TARGET;
   }
@@ -2381,13 +2501,13 @@ var behavior14 = (creep) => {
     }
   }
 };
-var upgradeHauler_default = behavior14;
-function isTarget2(c) {
+var upgradeHauler_default = behavior16;
+function isTarget3(c) {
   return "role" in c.memory && c.memory.role === "upgradeHauler";
 }
 
 // src/roles/upgrader.ts
-var behavior15 = (creep) => {
+var behavior17 = (creep) => {
   const moveMeTo = (target, opt) => customMove(creep, target, {
     ...opt
   });
@@ -2504,7 +2624,7 @@ var behavior15 = (creep) => {
     }
   }
 };
-var upgrader_default = behavior15;
+var upgrader_default = behavior17;
 function isUpgrader(creep) {
   return creep.memory.role === "upgrader";
 }
@@ -2576,6 +2696,7 @@ var behaviors = {
   claimer: claimer_default,
   gatherer: gatherer_default,
   defender: defender_default,
+  dismantler: dismantler_default,
   harvester: harvester_default,
   hauler: hauler_default,
   labManager: labManager_default,
@@ -2585,7 +2706,7 @@ var behaviors = {
 };
 
 // src/structures/links.ts
-function behavior16(links) {
+function behavior18(links) {
   const room = _.first(links)?.room;
   const center = room && (room.storage || getMainSpawn(room));
   if (!center) {
@@ -2606,7 +2727,7 @@ function behavior16(links) {
 }
 
 // src/room/labManager.ts
-function behavior17(labs, mineral) {
+function behavior19(labs, mineral) {
   const firstLab = _.first(labs);
   const room = firstLab?.room;
   if (!firstLab || !room) {
@@ -2897,7 +3018,7 @@ function roomBehavior(room) {
     const { lab } = findMyStructures(room);
     const mineral = _(room.find(FIND_MINERALS)).first();
     if (mineral) {
-      behavior17(lab, mineral);
+      behavior19(lab, mineral);
     }
   });
   logUsage("createStructures", () => {
@@ -2905,7 +3026,7 @@ function roomBehavior(room) {
       createStructures(room);
     }
   });
-  behavior16(findMyStructures(room).link);
+  behavior18(findMyStructures(room).link);
   const carrierBodies = getCarrierBody(room, "carrier");
   if (harvester.length === 0) {
     return ERR_NOT_FOUND;
@@ -2926,7 +3047,7 @@ function roomBehavior(room) {
       return OK;
     }
   }
-  if (room.energyAvailable >= room.energyCapacityAvailable * 0.9 && (getCreepsInRoom(room).defender?.length || 0) === 0 && room.find(FIND_HOSTILE_CREEPS).length > 0) {
+  if ((room.controller?.safeMode || 0) < CREEP_LIFE_TIME && room.energyAvailable >= room.energyCapacityAvailable * 0.9 && (getCreepsInRoom(room).defender?.length || 0) < 2 && room.find(FIND_HOSTILE_CREEPS).length > 0) {
     const spawn = _(getSpawnsInRoom(room)).filter((s) => !s.spawning).first();
     if (spawn) {
       return spawn.spawnCreep(filterBodiesByCost("defender", room.energyAvailable).bodies, `D_${room.name}_${Game.time}`, {
@@ -3124,7 +3245,7 @@ function checkSpawnBuilder(room) {
 }
 
 // src/structures/controller.ts
-var behavior18 = (controller) => {
+var behavior20 = (controller) => {
   if (!isC(controller)) {
     return console.log("type is invalid", controller);
   }
@@ -3155,8 +3276,8 @@ var behavior18 = (controller) => {
     `energy  : ${controller.room.energyAvailable} / ${controller.room.energyCapacityAvailable}`,
     `bucket  : ${Game.cpu.bucket?.toLocaleString()}`,
     `progress:${(controller.progressTotal - controller.progress).toLocaleString()}`,
-    `upgrade : ${upgradeRate.toFixed(1)}/t (${Math.round(upgradeRate / income * 100)}%) ETA ${upgradeRate > 0 ? `${Math.round(upgradeRemain / upgradeRate).toLocaleString()}t${Memory.msPerTick ? ` (${(upgradeRemain / upgradeRate * Memory.msPerTick / 36e5).toFixed(1)}h)` : ""}` : "-"}`,
-    sites.length ? `build : ${buildRate.toFixed(1)}/t (${Math.round(buildRate / income * 100)}%) ETA ${buildRate > 0 ? `${Math.round(buildRemain / buildRate).toLocaleString()}t${Memory.msPerTick ? ` (${(buildRemain / buildRate * Memory.msPerTick / 36e5).toFixed(1)}h)` : ""}` : "-"}` : void 0,
+    `upgrade : ${upgradeRate.toFixed(1)}/t (${Math.round(upgradeRate / income * 100)}%) ETA ${upgradeRate > 0.1 ? `${Math.round(upgradeRemain / upgradeRate).toLocaleString()}t${Memory.msPerTick ? ` (${(upgradeRemain / upgradeRate * Memory.msPerTick / 36e5).toFixed(1)}h)` : ""}` : "-"}`,
+    buildRate >= 1 ? `build : ${buildRate.toFixed(1)}/t (${Math.round(buildRate / income * 100)}%) ETA ${buildRate > 0.1 ? `${Math.round(buildRemain / buildRate).toLocaleString()}t${Memory.msPerTick ? ` (${(buildRemain / buildRate * Memory.msPerTick / 36e5).toFixed(1)}h)` : ""}` : "-"}` : void 0,
     `tick    : ${Memory.msPerTick ? `${(Memory.msPerTick / 1e3).toFixed(2)}s (${Math.round(36e5 / Memory.msPerTick).toLocaleString()}/h)` : "-"}`
   ]);
   updateEventAnalysis(controller.room);
@@ -3167,7 +3288,7 @@ var behavior18 = (controller) => {
     const constructionSites = getSitesInRoom(controller.room);
     const upgraderBody = getUpgraderBody(controller.room);
     if (myContainer) {
-      if (harvester.length > 0 && carrier.length > 0 && upgraderBody.length && constructionSites.length === 0 && controller.room.energyAvailable === controller.room.energyCapacityAvailable) {
+      if ((!controller.room.storage || controller.room.storage.store.energy > STORAGE_ENERGY_RESERVE) && harvester.length > 0 && carrier.length > 0 && upgraderBody.length && constructionSites.length === 0 && controller.room.energyAvailable === controller.room.energyCapacityAvailable) {
         const spawn = _(getSpawnsInRoom(controller.room)).find((s) => !s.spawning);
         if (spawn) {
           spawn.spawnCreep(upgraderBody, `U_${controller.room.name}_${Game.time}`, {
@@ -3179,7 +3300,7 @@ var behavior18 = (controller) => {
           });
         }
       }
-      if (upgradeHauler.length == 0 && constructionSites.length === 0 && controller.room.energyAvailable === controller.room.energyCapacityAvailable && "store" in myContainer && myContainer.store.energy / myContainer.store.getCapacity(RESOURCE_ENERGY) < 0.2) {
+      if ((!controller.room.storage || controller.room.storage.store.energy > STORAGE_ENERGY_RESERVE) && upgradeHauler.length == 0 && constructionSites.length === 0 && controller.room.energyAvailable === controller.room.energyCapacityAvailable && "store" in myContainer && myContainer.store.energy / myContainer.store.getCapacity(RESOURCE_ENERGY) < 0.2) {
         const spawn = _(getSpawnsInRoom(controller.room)).find((s) => !s.spawning);
         const maxBody = [MOVE, WORK];
         for (let i = 1; i < controller.pos.getRangeTo(mainSpawn) * 2 * 1.5; i++) {
@@ -3206,7 +3327,7 @@ var behavior18 = (controller) => {
     }
   }
 };
-var controller_default = behavior18;
+var controller_default = behavior20;
 function findControllerContainerPos(controller, mainSpawn) {
   const room = controller.room;
   const terrain = room.getTerrain();
@@ -3242,6 +3363,9 @@ function updateEventAnalysis(room) {
         case EVENT_BUILD:
           a[EVENT_BUILD] += c.data.amount;
           break;
+        case EVENT_REPAIR:
+          a[EVENT_REPAIR] += c.data.energySpent;
+          break;
         case EVENT_UPGRADE_CONTROLLER:
           a[EVENT_UPGRADE_CONTROLLER] += c.data.energySpent;
           break;
@@ -3266,7 +3390,7 @@ function updateEventAnalysis(room) {
     }
   );
   memory.analysis.upgradePerTick = (memory.analysis.upgradePerTick * border + spent[EVENT_UPGRADE_CONTROLLER]) / (border + 1);
-  memory.analysis.buildPerTick = (memory.analysis.buildPerTick * border + spent[EVENT_BUILD]) / (border + 1);
+  memory.analysis.buildPerTick = (memory.analysis.buildPerTick * border + spent[EVENT_REPAIR] + spent[EVENT_BUILD]) / (border + 1);
 }
 function getUpgraderBody(room) {
   const { upgrader = [] } = getCreepsInRoom(room);
@@ -3309,7 +3433,7 @@ function getContollerContainer(controller) {
 }
 
 // src/structures/extractor.ts
-function behavior19(extractor) {
+function behavior21(extractor) {
   if (!isE(extractor)) {
     return console.log("type is invalid", JSON.stringify(extractor));
   }
@@ -3403,7 +3527,7 @@ function behaviors3(terminal) {
       memory.lastReserve = memory.reserved;
       memory.reserved = void 0;
     } else {
-      if (Game.cpu.bucket < 500) {
+      if (Game.cpu.bucket < 5e3) {
         return OK;
       }
       if (memory.cache) {
@@ -3543,9 +3667,11 @@ function behaviors4(tower) {
   if (!isTower(tower)) {
     return console.log(`${tower.id} is not tower`);
   }
-  const target = _(tower.pos.findInRange(FIND_HOSTILE_CREEPS, 5)).sort((c) => c.getActiveBodyparts(HEAL)).reverse().first();
-  if (target) {
-    tower.attack(target);
+  if ((tower.room.controller?.safeMode || 0) === 0) {
+    const target = _(tower.room.find(FIND_HOSTILE_CREEPS)).filter((c) => c.owner.username === "Invader").sort((c) => c.getActiveBodyparts(HEAL)).reverse().first();
+    if (target) {
+      tower.attack(target);
+    }
   }
   const decayStructures = _(
     tower.room.find(FIND_STRUCTURES, {
@@ -3584,9 +3710,9 @@ function behaviors4(tower) {
   _(tower.room.find(FIND_MY_CREEPS, { filter: (s) => s.hits < s.hitsMax })).tap((damaged) => {
     const minHit = _(damaged).map((s) => s.hits).min();
     const minHits = _(damaged).filter((s) => s.hits === minHit).run() || [];
-    const target2 = tower.pos.findClosestByRange(minHits);
-    if (target2) {
-      tower.heal(target2);
+    const target = tower.pos.findClosestByRange(minHits);
+    if (target) {
+      tower.heal(target);
     }
   }).run();
 }
@@ -3597,7 +3723,7 @@ function isTower(s) {
 // src/structures/index.ts
 var structures = {
   controller: controller_default,
-  extractor: behavior19,
+  extractor: behavior21,
   // factory,
   terminal: behaviors3,
   tower: behaviors4
@@ -3623,7 +3749,12 @@ module.exports.loop = function() {
       return;
     }
     logUsage("flags", () => {
-      Object.values(Game.flags).forEach((flag) => flags_default[flag.color]?.(flag));
+      Object.values(Game.flags).forEach((flag) => {
+        const result = flags_default[flag.color]?.(flag);
+        if (result !== OK) {
+          console.log(`${flag.name} ${flag.color} ${result && RETURN_CODE_DECODER[result?.toString()]}`);
+        }
+      });
     });
     const creeps = Object.values(Game.creeps).reduce(
       (mapping, creep) => {
