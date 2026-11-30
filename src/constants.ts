@@ -69,3 +69,6 @@ export const ROAD_DECAY_AMOUNT_SWAMP = 500;
 export const ROAD_DECAY_AMOUNT_WALL = 15000;
 
 export const ROOM_SIZE = 50;
+
+/** 分析用計測単位 */
+export const ANALYSIS_UNIT = 500;

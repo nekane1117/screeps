@@ -503,6 +503,7 @@ var ALL_REACTIONS = _(ObjectKeys(REVERSE_REACTIONS)).sortBy((r) => r === "G" ? 0
 var ROAD_DECAY_AMOUNT_SWAMP = 500;
 var ROAD_DECAY_AMOUNT_WALL = 15e3;
 var ROOM_SIZE = 50;
+var ANALYSIS_UNIT = 500;
 
 // src/utils/index.ts
 function getCapacityRate(s, type = RESOURCE_ENERGY) {
@@ -3346,8 +3347,13 @@ var behavior20 = (controller) => {
     fill: "",
     stroke: toColor(controller)
   });
-  const upgradeRate = controller.room.memory.analysis?.upgradePerTick || 0;
-  const buildRate = controller.room.memory.analysis?.buildPerTick || 0;
+  updateEventAnalysis(controller.room);
+  const shortTick = (SHORT_UNIT - 1) * ANALYSIS_UNIT + Game.time % ANALYSIS_UNIT;
+  const longTick = shortTick + 6e3;
+  const longUpgradeRate = _.sum(controller.room.memory.analysis?.upgradePerTick || []) / longTick;
+  const shortUpgradeRate = _.sum(controller.room.memory.analysis?.upgradePerTick?.slice(-SHORT_UNIT) || []) / shortTick;
+  const longBuildRate = _.sum(controller.room.memory.analysis?.buildPerTick || []) / longTick;
+  const shortBuildRate = _.sum(controller.room.memory.analysis?.buildPerTick?.slice(-SHORT_UNIT) || []) / shortTick;
   const income = findMyStructures(controller.room).source.length * (SOURCE_ENERGY_CAPACITY / ENERGY_REGEN_TIME);
   const upgradeRemain = controller.progressTotal - controller.progress;
   const sites = getSitesInRoom(controller.room);
@@ -3356,19 +3362,19 @@ var behavior20 = (controller) => {
     `energy  : ${controller.room.energyAvailable} / ${controller.room.energyCapacityAvailable}`,
     `bucket  : ${Game.cpu.bucket?.toLocaleString()}`,
     `progress:${(controller.progressTotal - controller.progress).toLocaleString()}`,
-    `upgrade : ${upgradeRate.toFixed(1)}/t (${Math.round(upgradeRate / income * 100)}%) ETA ${upgradeRate > 0.1 ? `${Math.round(upgradeRemain / upgradeRate).toLocaleString()}t${Memory.msPerTick ? ` (${(upgradeRemain / upgradeRate * Memory.msPerTick / 36e5).toFixed(1)}h)` : ""}` : "-"}`,
-    buildRate >= 1 ? `build : ${buildRate.toFixed(1)}/t (${Math.round(buildRate / income * 100)}%) ETA ${buildRate > 0.1 ? `${Math.round(buildRemain / buildRate).toLocaleString()}t${Memory.msPerTick ? ` (${(buildRemain / buildRate * Memory.msPerTick / 36e5).toFixed(1)}h)` : ""}` : "-"}` : void 0,
+    `upgrade : ${shortUpgradeRate.toFixed(2)}/t (${Math.round(shortUpgradeRate / income * 100)}%) ETA ${longUpgradeRate > 0 ? `${Memory.msPerTick ? `${(upgradeRemain / longUpgradeRate * Memory.msPerTick / 36e5).toFixed(2)}h (${longUpgradeRate.toFixed(2)}/t)` : ""}` : "-"}`,
+    longBuildRate > 0 ? `build : ${shortBuildRate.toFixed(2)}/t (${Math.round(shortBuildRate / income * 100)}%) ETA ${longBuildRate > 0 ? `${Memory.msPerTick ? `${(buildRemain / longBuildRate * Memory.msPerTick / 36e5).toFixed(2)}h (${longBuildRate.toFixed(2)}/t)` : ""}` : "-"}` : void 0,
     `tick    : ${Memory.msPerTick ? `${(Memory.msPerTick / 1e3).toFixed(2)}s (${Math.round(36e5 / Memory.msPerTick).toLocaleString()}/h)` : "-"}`
   ]);
-  updateEventAnalysis(controller.room);
-  const { harvester = [], carrier = [], upgradeHauler = [] } = getCreepsInRoom(controller.room);
+  const { harvester = [], carrier = [], upgradeHauler = [], upgrader = [] } = getCreepsInRoom(controller.room);
   const mainSpawn = getMainSpawn(controller.room);
   if (mainSpawn) {
     const myContainer = getContollerContainer(controller);
     const constructionSites = getSitesInRoom(controller.room);
     const upgraderBody = getUpgraderBody(controller.room);
     if (myContainer) {
-      if ((!controller.room.storage || controller.room.storage.store.energy > STORAGE_ENERGY_RESERVE) && harvester.length > 0 && carrier.length > 0 && upgraderBody.length && constructionSites.length === 0 && controller.room.energyAvailable === controller.room.energyCapacityAvailable) {
+      const upgraderLifeRate = _.sum(upgrader, (u) => u.ticksToLive || Infinity) / (CREEP_LIFE_TIME * Math.max(upgrader.length, 1));
+      if ((!controller.room.storage || controller.room.storage.store.energy > STORAGE_ENERGY_RESERVE) && harvester.length > 0 && carrier.length > 0 && upgraderLifeRate < 0.5 && upgraderBody.length && constructionSites.length === 0 && controller.room.energyAvailable === controller.room.energyCapacityAvailable) {
         const spawn = _(getSpawnsInRoom(controller.room)).find((s) => !s.spawning);
         if (spawn) {
           spawn.spawnCreep(upgraderBody, `U_${controller.room.name}_${Game.time}`, {
@@ -3430,13 +3436,18 @@ function updateEventAnalysis(room) {
   if (!memory.analysis) {
     memory.analysis = {};
   }
-  if (!memory.analysis.upgradePerTick) {
-    memory.analysis.upgradePerTick = 0;
+  if (!Array.isArray(memory.analysis.upgradePerTick)) {
+    memory.analysis.upgradePerTick = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   }
-  if (!memory.analysis.buildPerTick) {
-    memory.analysis.buildPerTick = 0;
+  if (!Array.isArray(memory.analysis.buildPerTick)) {
+    memory.analysis.buildPerTick = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   }
-  const border = CREEP_LIFE_TIME / 4;
+  if (Game.time % ANALYSIS_UNIT === 0) {
+    memory.analysis.upgradePerTick.shift();
+    memory.analysis.upgradePerTick.push(0);
+    memory.analysis.buildPerTick.shift();
+    memory.analysis.buildPerTick.push(0);
+  }
   const spent = room.getEventLog().reduce(
     (a, c) => {
       switch (c.event) {
@@ -3469,8 +3480,8 @@ function updateEventAnalysis(room) {
       [EVENT_TRANSFER]: 0
     }
   );
-  memory.analysis.upgradePerTick = (memory.analysis.upgradePerTick * border + spent[EVENT_UPGRADE_CONTROLLER]) / (border + 1);
-  memory.analysis.buildPerTick = (memory.analysis.buildPerTick * border + spent[EVENT_REPAIR] + spent[EVENT_BUILD]) / (border + 1);
+  memory.analysis.upgradePerTick[memory.analysis.upgradePerTick.length - 1] += spent[EVENT_UPGRADE_CONTROLLER];
+  memory.analysis.buildPerTick[memory.analysis.buildPerTick.length - 1] += spent[EVENT_REPAIR] + spent[EVENT_BUILD];
 }
 function getUpgraderBody(room) {
   const { upgrader = [] } = getCreepsInRoom(room);
@@ -3511,6 +3522,7 @@ function getContollerContainer(controller) {
   }
   return void 0;
 }
+var SHORT_UNIT = 3;
 
 // src/structures/extractor.ts
 function behavior21(extractor) {

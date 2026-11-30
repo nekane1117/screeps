@@ -1,4 +1,4 @@
-import { STORAGE_ENERGY_RESERVE } from "../constants";
+import { ANALYSIS_UNIT, STORAGE_ENERGY_RESERVE } from "../constants";
 import { findMyStructures, getSitesInRoom, getSpawnsInRoom } from "../utils";
 import { filterBodiesByCost, getCreepsInRoom, getMainSpawn, toColor } from "../utils/creep";
 import { StructureBehavior } from "./util";
@@ -27,8 +27,20 @@ const behavior: StructureBehavior = (controller: Structure) => {
     stroke: toColor(controller),
   });
 
-  const upgradeRate = controller.room.memory.analysis?.upgradePerTick || 0;
-  const buildRate = controller.room.memory.analysis?.buildPerTick || 0;
+  // upgradeのサイズを枚tick更新する
+  updateEventAnalysis(controller.room);
+
+  const shortTick = (SHORT_UNIT - 1) * ANALYSIS_UNIT + (Game.time % ANALYSIS_UNIT);
+  const longTick = shortTick + 6000;
+
+  /** 7500tickあたりのアップグレード量 */
+  const longUpgradeRate = _.sum(controller.room.memory.analysis?.upgradePerTick || []) / longTick;
+  /** 1500tickあたりのアップグレード量 */
+  const shortUpgradeRate = _.sum(controller.room.memory.analysis?.upgradePerTick?.slice(-SHORT_UNIT) || []) / shortTick;
+  /** 7500tickあたりの建設量 */
+  const longBuildRate = _.sum(controller.room.memory.analysis?.buildPerTick || []) / longTick;
+  /** 1500tickあたりの建設量 */
+  const shortBuildRate = _.sum(controller.room.memory.analysis?.buildPerTick?.slice(-SHORT_UNIT) || []) / shortTick;
   const income = findMyStructures(controller.room).source.length * (SOURCE_ENERGY_CAPACITY / ENERGY_REGEN_TIME);
   const upgradeRemain = controller.progressTotal - controller.progress;
   const sites = getSitesInRoom(controller.room);
@@ -37,17 +49,14 @@ const behavior: StructureBehavior = (controller: Structure) => {
     `energy  : ${controller.room.energyAvailable} / ${controller.room.energyCapacityAvailable}`,
     `bucket  : ${Game.cpu.bucket?.toLocaleString()}`,
     `progress:${(controller.progressTotal - controller.progress).toLocaleString()}`,
-    `upgrade : ${upgradeRate.toFixed(1)}/t (${Math.round((upgradeRate / income) * 100)}%) ETA ${upgradeRate > 0.1 ? `${Math.round(upgradeRemain / upgradeRate).toLocaleString()}t${Memory.msPerTick ? ` (${(((upgradeRemain / upgradeRate) * Memory.msPerTick) / 3600000).toFixed(1)}h)` : ""}` : "-"}`,
-    buildRate >= 1
-      ? `build : ${buildRate.toFixed(1)}/t (${Math.round((buildRate / income) * 100)}%) ETA ${buildRate > 0.1 ? `${Math.round(buildRemain / buildRate).toLocaleString()}t${Memory.msPerTick ? ` (${(((buildRemain / buildRate) * Memory.msPerTick) / 3600000).toFixed(1)}h)` : ""}` : "-"}`
+    `upgrade : ${shortUpgradeRate.toFixed(2)}/t (${Math.round((shortUpgradeRate / income) * 100)}%) ETA ${longUpgradeRate > 0 ? `${Memory.msPerTick ? `${(((upgradeRemain / longUpgradeRate) * Memory.msPerTick) / 3600000).toFixed(2)}h (${longUpgradeRate.toFixed(2)}/t)` : ""}` : "-"}`,
+    longBuildRate > 0
+      ? `build : ${shortBuildRate.toFixed(2)}/t (${Math.round((shortBuildRate / income) * 100)}%) ETA ${longBuildRate > 0 ? `${Memory.msPerTick ? `${(((buildRemain / longBuildRate) * Memory.msPerTick) / 3600000).toFixed(2)}h (${longBuildRate.toFixed(2)}/t)` : ""}` : "-"}`
       : undefined,
     `tick    : ${Memory.msPerTick ? `${(Memory.msPerTick / 1000).toFixed(2)}s (${Math.round(3600000 / Memory.msPerTick).toLocaleString()}/h)` : "-"}`,
   ]);
 
-  // upgradeのサイズを枚tick更新する
-  updateEventAnalysis(controller.room);
-
-  const { harvester = [], carrier = [], upgradeHauler = [] } = getCreepsInRoom(controller.room);
+  const { harvester = [], carrier = [], upgradeHauler = [], upgrader = [] } = getCreepsInRoom(controller.room);
   // 中心地がある
   const mainSpawn = getMainSpawn(controller.room);
   if (mainSpawn) {
@@ -57,11 +66,14 @@ const behavior: StructureBehavior = (controller: Structure) => {
     const upgraderBody = getUpgraderBody(controller.room);
 
     if (myContainer) {
+      const upgraderLifeRate = _.sum(upgrader, (u) => u.ticksToLive || Infinity) / (CREEP_LIFE_TIME * Math.max(upgrader.length, 1));
+
       // 建設済みかつあれこれ足りてる時だけ作る
       if (
         (!controller.room.storage || controller.room.storage.store.energy > STORAGE_ENERGY_RESERVE) &&
         harvester.length > 0 &&
         carrier.length > 0 &&
+        upgraderLifeRate < 0.5 &&
         upgraderBody.length &&
         constructionSites.length === 0 &&
         controller.room.energyAvailable === controller.room.energyCapacityAvailable
@@ -174,15 +186,22 @@ function updateEventAnalysis(room: Room) {
     memory.analysis = {};
   }
 
-  if (!memory.analysis.upgradePerTick) {
-    memory.analysis.upgradePerTick = 0;
+  if (!Array.isArray(memory.analysis.upgradePerTick)) {
+    memory.analysis.upgradePerTick = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   }
 
-  if (!memory.analysis.buildPerTick) {
-    memory.analysis.buildPerTick = 0;
+  if (!Array.isArray(memory.analysis.buildPerTick)) {
+    memory.analysis.buildPerTick = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   }
 
-  const border = CREEP_LIFE_TIME / 4;
+  // ゲーム時間で500tickごとに更新する
+  if (Game.time % ANALYSIS_UNIT === 0) {
+    memory.analysis.upgradePerTick.shift();
+    memory.analysis.upgradePerTick.push(0);
+    memory.analysis.buildPerTick.shift();
+    memory.analysis.buildPerTick.push(0);
+  }
+
   const spent = room.getEventLog().reduce(
     (a, c) => {
       switch (c.event) {
@@ -216,8 +235,9 @@ function updateEventAnalysis(room: Room) {
     },
   );
 
-  memory.analysis.upgradePerTick = (memory.analysis.upgradePerTick * border + spent[EVENT_UPGRADE_CONTROLLER]) / (border + 1);
-  memory.analysis.buildPerTick = (memory.analysis.buildPerTick * border + spent[EVENT_REPAIR] + spent[EVENT_BUILD]) / (border + 1);
+  // 末尾に足しこむ
+  memory.analysis.upgradePerTick[memory.analysis.upgradePerTick.length - 1] += spent[EVENT_UPGRADE_CONTROLLER];
+  memory.analysis.buildPerTick[memory.analysis.buildPerTick.length - 1] += spent[EVENT_REPAIR] + spent[EVENT_BUILD];
 }
 
 function getUpgraderBody(room: Room): BodyPartConstant[] {
@@ -275,3 +295,5 @@ function getContollerContainer(controller: StructureController | undefined) {
   }
   return undefined;
 }
+
+const SHORT_UNIT = 3;
