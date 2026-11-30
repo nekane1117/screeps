@@ -120,6 +120,13 @@ declare interface ControllerMemory {
   latch?: boolean;
 }
 
+declare interface DestroiedStructure {
+  time: number;
+  type: StructureConstant;
+  x: number;
+  y: number;
+}
+
 declare interface RoomMemory {
   creeps?: CreepsCache;
 
@@ -150,6 +157,11 @@ declare interface RoomMemory {
     buildPerTick: number;
   }>;
   roadMap: Partial<Record<number, number>>;
+
+  // 攻撃された時刻
+  attacked?: number;
+
+  destroied: DestroiedStructure[];
 
   /** 固定で道路を置くところの配列 */
   staticRoad: { x: number; y: number }[];
@@ -353,3 +365,16 @@ declare interface TerminalMemory {
 }
 
 declare type CreepBehavior = (creep: Creeps) => void;
+
+type EventAttack = { event: EVENT_ATTACK; objectId: string; data: EventData[EVENT_ATTACK] };
+type EventObjectDestroyed = { event: EVENT_OBJECT_DESTROYED; objectId: string; data: EventData[EVENT_OBJECT_DESTROYED] };
+type EventAttackController = { event: EVENT_ATTACK_CONTROLLER; objectId: string; data: EventData[EVENT_ATTACK_CONTROLLER] };
+type EventBuild = { event: EVENT_BUILD; objectId: string; data: EventData[EVENT_BUILD] };
+type EventHarvest = { event: EVENT_HARVEST; objectId: string; data: EventData[EVENT_HARVEST] };
+type EventHeal = { event: EVENT_HEAL; objectId: string; data: EventData[EVENT_HEAL] };
+type EventRepair = { event: EVENT_REPAIR; objectId: string; data: EventData[EVENT_REPAIR] };
+type EventReserveController = { event: EVENT_RESERVE_CONTROLLER; objectId: string; data: EventData[EVENT_RESERVE_CONTROLLER] };
+type EventUpgradeController = { event: EVENT_UPGRADE_CONTROLLER; objectId: string; data: EventData[EVENT_UPGRADE_CONTROLLER] };
+type EventExit = { event: EVENT_EXIT; objectId: string; data: EventData[EVENT_EXIT] };
+type EventPower = { event: EVENT_POWER; objectId: string; data: EventData[EVENT_POWER] };
+type EventTransfer = { event: EVENT_TRANSFER; objectId: string; data: EventData[EVENT_TRANSFER] };

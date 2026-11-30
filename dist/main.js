@@ -239,7 +239,10 @@ var customMove = (creep, target, opt) => {
     return OK;
   }
   creep.memory.moved = creep.moveTo(target, {
-    swampCost: 3,
+    // 道に２倍
+    plainCost: 2,
+    // plainの３倍
+    swampCost: 6,
     serializeMemory: false,
     ignoreCreeps: !(creep.memory.__avoidCreep || creep.pos.inRangeTo(target, DEFAULT_CREEP_RANGE[creep.memory.role] + 2)),
     ...opt,
@@ -1447,7 +1450,11 @@ var behavior9 = (creep) => {
         }
       }
       if ((creep.room.controller?.safeMode || 0) === 0 && target) {
-        creep.rangedAttack(target);
+        if (creep.pos.findInRange(FIND_HOSTILE_CREEPS, 3).length > 1) {
+          creep.rangedMassAttack();
+        } else {
+          creep.rangedAttack(target);
+        }
         if (creep.pos.isNearTo(target)) {
           if ("structureType" in target) {
             creep.dismantle(target);
@@ -2983,8 +2990,35 @@ var NEIGHBORS = [
 
 // src/room/index.ts
 function roomBehavior(room) {
-  if (room.find(FIND_HOSTILE_CREEPS).length && !room.controller?.safeMode && room.energyAvailable > SAFE_MODE_COST) {
+  const events = getPrevTickEvents(room);
+  if (events[EVENT_ATTACK].length) {
+    room.memory.attacked = Game.time - 1;
+  }
+  if (Game.time - (room.memory.attacked || 0) < CREEP_LIFE_TIME && !room.controller?.safeMode && room.energyAvailable > SAFE_MODE_COST) {
     room.controller?.activateSafeMode();
+  }
+  if (events[EVENT_OBJECT_DESTROYED].length) {
+    const ruinMap = room.find(FIND_RUINS).reduce(
+      (hash, ruin) => {
+        return {
+          ...hash,
+          [ruin.structure.id]: ruin
+        };
+      },
+      {}
+    );
+    events[EVENT_OBJECT_DESTROYED].forEach((e) => {
+      const ruin = ruinMap[e.objectId];
+      if (ruin?.structure.structureType === STRUCTURE_WALL || ruin?.structure.structureType === STRUCTURE_RAMPART) {
+        room.memory.destroied = room.memory.destroied || [];
+        room.memory.destroied.push({
+          time: ruin.destroyTime,
+          type: ruin.structure.structureType,
+          x: ruin.pos.x,
+          y: ruin.pos.y
+        });
+      }
+    });
   }
   if (!room.memory.carrySize) {
     room.memory.carrySize = {
@@ -3047,7 +3081,7 @@ function roomBehavior(room) {
       return OK;
     }
   }
-  if ((room.controller?.safeMode || 0) < CREEP_LIFE_TIME && room.energyAvailable >= room.energyCapacityAvailable * 0.9 && (getCreepsInRoom(room).defender?.length || 0) < 2 && room.find(FIND_HOSTILE_CREEPS).length > 0) {
+  if ((room.controller?.safeMode || 0) < CREEP_LIFE_TIME && room.energyAvailable >= room.energyCapacityAvailable * 0.9 && (getCreepsInRoom(room).defender?.length || 0) < 2 && room.find(FIND_HOSTILE_CREEPS, { filter: (c) => c.owner.username === "Invader" }).length > 0) {
     const spawn = _(getSpawnsInRoom(room)).filter((s) => !s.spawning).first();
     if (spawn) {
       return spawn.spawnCreep(filterBodiesByCost("defender", room.energyAvailable).bodies, `D_${room.name}_${Game.time}`, {
@@ -3242,6 +3276,52 @@ function checkSpawnBuilder(room) {
       return b.getActiveBodyparts(WORK);
     }
   ) < requireWorkCount;
+}
+function getPrevTickEvents(room) {
+  return room.getEventLog().reduce(
+    (events, e) => {
+      if (e.event === EVENT_ATTACK) {
+        events[EVENT_ATTACK].push(e);
+      } else if (e.event === EVENT_OBJECT_DESTROYED) {
+        events[EVENT_OBJECT_DESTROYED].push(e);
+      } else if (e.event === EVENT_ATTACK_CONTROLLER) {
+        events[EVENT_ATTACK_CONTROLLER].push(e);
+      } else if (e.event === EVENT_BUILD) {
+        events[EVENT_BUILD].push(e);
+      } else if (e.event === EVENT_HARVEST) {
+        events[EVENT_HARVEST].push(e);
+      } else if (e.event === EVENT_HEAL) {
+        events[EVENT_HEAL].push(e);
+      } else if (e.event === EVENT_REPAIR) {
+        events[EVENT_REPAIR].push(e);
+      } else if (e.event === EVENT_RESERVE_CONTROLLER) {
+        events[EVENT_RESERVE_CONTROLLER].push(e);
+      } else if (e.event === EVENT_UPGRADE_CONTROLLER) {
+        events[EVENT_UPGRADE_CONTROLLER].push(e);
+      } else if (e.event === EVENT_EXIT) {
+        events[EVENT_EXIT].push(e);
+      } else if (e.event === EVENT_POWER) {
+        events[EVENT_POWER].push(e);
+      } else if (e.event === EVENT_TRANSFER) {
+        events[EVENT_TRANSFER].push(e);
+      }
+      return events;
+    },
+    {
+      [EVENT_ATTACK]: [],
+      [EVENT_OBJECT_DESTROYED]: [],
+      [EVENT_ATTACK_CONTROLLER]: [],
+      [EVENT_BUILD]: [],
+      [EVENT_HARVEST]: [],
+      [EVENT_HEAL]: [],
+      [EVENT_REPAIR]: [],
+      [EVENT_RESERVE_CONTROLLER]: [],
+      [EVENT_UPGRADE_CONTROLLER]: [],
+      [EVENT_EXIT]: [],
+      [EVENT_POWER]: [],
+      [EVENT_TRANSFER]: []
+    }
+  );
 }
 
 // src/structures/controller.ts

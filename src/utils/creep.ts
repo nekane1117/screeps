@@ -256,7 +256,10 @@ export const customMove: CustomMove = (creep, target, opt) => {
   }
 
   creep.memory.moved = creep.moveTo(target, {
-    swampCost: 3,
+    // 道に２倍
+    plainCost: 2,
+    // plainの３倍
+    swampCost: 6,
     serializeMemory: false,
     ignoreCreeps: !(creep.memory.__avoidCreep || creep.pos.inRangeTo(target, DEFAULT_CREEP_RANGE[creep.memory.role] + 2)),
     ...opt,
