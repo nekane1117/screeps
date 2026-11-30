@@ -192,9 +192,9 @@ function isTerminal(s: Structure): s is StructureTerminal {
 
 function getRoomResources(room: Room) {
   const labs = getLabs(room);
-  const { labManager = [], mineralHarvester = [] } = getCreepsInRoom(room);
+  const { labCarrier = [], mineralHarvester = [] } = getCreepsInRoom(room);
 
-  const targets = _([room.terminal, room.storage, ...labs.value(), ...labManager, ...mineralHarvester]).compact();
+  const targets = _([room.terminal, room.storage, ...labs.value(), ...labCarrier, ...mineralHarvester]).compact();
 
   return RESOURCES_ALL.reduce(
     (v, type) => {

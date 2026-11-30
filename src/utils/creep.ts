@@ -87,7 +87,7 @@ export const IDEAL_BODY: Record<ROLES, BodyPartConstant[]> = Object.freeze({
   dismantler: [],
   hauler: [],
   carrier: [],
-  labManager: [MOVE, CARRY, CARRY],
+  labCarrier: [MOVE, CARRY, CARRY],
   defender: _.range(50).map((i) => {
     const b = [MOVE, RANGED_ATTACK, RANGED_ATTACK, MOVE, HEAL, HEAL, MOVE, TOUGH, ATTACK];
     return b[i % b.length];
@@ -363,7 +363,16 @@ export function pickUpAll(creep: Creep, resourceType: ResourceConstant = RESOURC
 export function withdrawBy(creep: Creep, roles: ROLES[], type: ResourceConstant = RESOURCE_ENERGY) {
   return creep.pos
     .findInRange(FIND_MY_CREEPS, 1, {
-      filter: (c) => roles.includes(c.memory.role),
+      filter: (c) => {
+        // 指定のロール
+        // 同じロールで自分より相手の方が少なく、かつ全部奪える時は奪う
+        return (
+          roles.includes(c.memory.role) ||
+          (creep.memory.role === c.memory.role &&
+            creep.store.getUsedCapacity(type) > c.store.getUsedCapacity(type) &&
+            creep.store.getFreeCapacity(type) < c.store.getUsedCapacity(type))
+        );
+      },
     })
     .map((t) => t.transfer(creep, type));
 }
@@ -458,7 +467,7 @@ const DEFAULT_CREEP_RANGE: Record<ROLES, number> = {
   gatherer: 1,
   harvester: 1,
   hauler: 1,
-  labManager: 1,
+  labCarrier: 1,
   mineralHarvester: 1,
   upgrader: 1,
   upgradeHauler: 1,

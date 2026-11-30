@@ -150,7 +150,7 @@ export function getLabs(room: Room) {
   const lab = findMyStructures(room).lab;
   return _(lab).map((lab) => {
     return Object.assign(lab, {
-      memory: room.memory.labs[lab.id],
+      memory: room.memory.labs?.[lab.id],
     }) as StructureLab & { memory: LabMemory };
   });
 }

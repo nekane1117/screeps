@@ -408,59 +408,11 @@ function findBuildTarget(creep: Builder) {
     }
   }
 
+  const room = Game.rooms[creep.memory.baseRoom];
+  const center = room.storage || getMainSpawn(room) || room.getPositionAt(25, 25)!;
   return _(getSitesInRoom(Game.rooms[creep.memory.baseRoom]))
     .sortBy((s) => {
-      // 最大サイズharvesterが確保できてるとき
-
-      // 優先順位
-      const getPriority = (): number => {
-        if (creep.room.energyCapacityAvailable > 600) {
-          const priority: StructureConstant[] = [
-            // 壁は急ぐ
-            STRUCTURE_RAMPART,
-            STRUCTURE_WALL,
-            // とりあえず輸送
-            STRUCTURE_ROAD,
-            // 仮倉庫
-            STRUCTURE_CONTAINER,
-            // 仮倉庫
-            STRUCTURE_SPAWN,
-            // 輸送
-            STRUCTURE_LINK,
-            // extension
-            STRUCTURE_EXTENSION,
-            // 防衛
-            STRUCTURE_TOWER,
-            // 貯蔵
-            STRUCTURE_STORAGE,
-            // LAB
-            STRUCTURE_TERMINAL,
-            STRUCTURE_LAB,
-          ];
-
-          const idx = priority.findIndex((c) => c === s.structureType);
-          // 残作業量に(距離+1)をかけたやつを優先
-          if (idx >= 0) {
-            return idx;
-          } else {
-            return priority.length;
-          }
-        } else {
-          const { spawn } = findMyStructures(creep.room);
-          if (spawn.length === 0) {
-            if (s.structureType === STRUCTURE_SPAWN) {
-              return 1;
-            } else if (s.structureType === STRUCTURE_EXTENSION) {
-              return 2;
-            } else {
-              return 3;
-            }
-          } else {
-            return 0;
-          }
-        }
-      };
-      return getPriority() * 1000000 + (s.progressTotal - s.progress) * (s.pos.getRangeTo(getMainSpawn(creep.room) || creep) + 1);
+      return s.pos.getRangeTo(center) * (100 - (s.progress / s.progressTotal) * 100);
     })
     .first()?.id;
 }

@@ -18,27 +18,27 @@ export default function behavior(labs: StructureLab[], mineral: Mineral) {
   // 壊れたときのことを考えてメモリの削除処理
   (Object.keys(firstLab.room.memory.labs) as Id<StructureLab>[]).forEach((id) => {
     if (!labId.includes(id) && mineral.room) {
-      delete mineral.room.memory.labs[id];
+      delete mineral.room.memory.labs?.[id];
     }
   });
 
-  const { labManager = [] } = getCreepsInRoom(firstLab.room);
+  const { labCarrier = [] } = getCreepsInRoom(firstLab.room);
 
   // 管理者を作る
   if (
     firstLab.room.terminal &&
     firstLab.room.terminal.store.energy > TRANSFER_THRESHOLD &&
     firstLab.room.energyAvailable === firstLab.room.energyCapacityAvailable &&
-    labManager.length === 0
+    labCarrier.length === 0
   ) {
     const spawn = getSpawnsInRoom(firstLab.pos.roomName)?.find((s) => !s.spawning);
     if (spawn) {
-      spawn.spawnCreep(getManagerBody(firstLab.room), `Lm_${firstLab.room.name}_${Game.time}`, {
+      spawn.spawnCreep(getManagerBody(firstLab.room), `Lc_${firstLab.room.name}_${Game.time}`, {
         memory: {
           baseRoom: firstLab.room.name,
-          mode: "G",
-          role: "labManager",
-        } as LabManagerMemory,
+          mode: "LR",
+          role: "labCarrier",
+        } as LabCarrierMemory,
       });
     }
   }
@@ -46,7 +46,8 @@ export default function behavior(labs: StructureLab[], mineral: Mineral) {
   // メモリを埋め込んだLABの情報を作る
   const labWithMemory = labs.map((lab) => {
     // メモリの取得ついでに初期化
-    const memory = lab.room.memory.labs[lab.id] || (lab.room.memory.labs[lab.id] = { expectedType: undefined });
+    lab.room.memory.labs = lab.room.memory.labs || {};
+    const memory = lab.room.memory.labs?.[lab.id] || (lab.room.memory.labs[lab.id] = { expectedType: undefined });
 
     // 続きの処理のために埋め込む
     return Object.assign(lab, { memory }) as StructureLab & { memory: LabMemory };
@@ -169,7 +170,7 @@ export function getManagerBody(room: Room): BodyPartConstant[] {
 
   const bodyCycle: BodyPartConstant[] = [MOVE, CARRY, CARRY];
   let costTotal = 0;
-  const avgSize = room.memory.carrySize?.labManager || 100;
+  const avgSize = room.memory.carrySize?.labCarrier || 100;
   // 個数 (÷50の切り上げ)
   // 安全係数
   // の２倍(CARRY,MOVE)

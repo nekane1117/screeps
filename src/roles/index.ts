@@ -6,7 +6,7 @@ import dismantler from "./dismantler";
 import gatherer from "./gatherer";
 import harvester from "./harvester";
 import hauler from "./hauler";
-import labManager from "./labManager";
+import labCarrier from "./labCarrier";
 import mineralHarvester from "./mineralHarvester";
 import upgradeHauler from "./upgradeHauler";
 import upgrader from "./upgrader";
@@ -20,7 +20,7 @@ export const behaviors: Record<ROLES, CreepBehavior> = {
   dismantler,
   harvester,
   hauler,
-  labManager,
+  labCarrier,
   mineralHarvester,
   upgrader,
   upgradeHauler,

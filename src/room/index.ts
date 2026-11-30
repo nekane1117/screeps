@@ -9,8 +9,8 @@ export function roomBehavior(room: Room) {
 
   const events = getPrevTickEvents(room);
 
-  // 攻撃された時刻を取得する
-  if (events[EVENT_ATTACK].length) {
+  // 敵がいて何か壊された時刻
+  if (room.find(FIND_HOSTILE_CREEPS).length && events[EVENT_OBJECT_DESTROYED].length) {
     // １個前なので -1
     room.memory.attacked = Game.time - 1;
   }
@@ -18,7 +18,7 @@ export function roomBehavior(room: Room) {
   // 最後に攻撃された時間からCREEP_LIFE_TIMEより短い
   // セーフモードじゃない
   // エネルギーが足りてる
-  if (Game.time - (room.memory.attacked || 0) < CREEP_LIFE_TIME && !room.controller?.safeMode && room.energyAvailable > SAFE_MODE_COST) {
+  if (Game.time - (room.memory.attacked || 0) < CREEP_LIFE_TIME && !room.controller?.safeMode) {
     room.controller?.activateSafeMode();
   }
 
@@ -55,7 +55,7 @@ export function roomBehavior(room: Room) {
       claimer: 100,
       defender: 100,
       harvester: 100,
-      labManager: 100,
+      labCarrier: 100,
       mineralHarvester: 100,
       upgrader: 100,
     };
@@ -356,7 +356,15 @@ function updateRoadMap(room: Room) {
           .find((s) => s.structureType === STRUCTURE_ROAD);
         if (!road && Math.ceil(value) >= 10 && pos.findInRange([...source, ...roads, ...spawn, ...room.find(FIND_MY_STRUCTURES)], 3).length > 0) {
           // 通るのに道がなくて、道かspawnにつながってるとき
-          pos.createConstructionSite(STRUCTURE_ROAD);
+          if (pos.createConstructionSite(STRUCTURE_ROAD) === OK) {
+            Object.keys(room.memory.roadMap).forEach((strKey) => {
+              const key = Number(strKey);
+              if (Number.isNaN(key)) {
+                return;
+              }
+              room.memory.roadMap[key] = room.memory.roadMap[key] && room.memory.roadMap[key] / 2;
+            });
+          }
         }
       }
     }

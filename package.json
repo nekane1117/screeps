@@ -7,6 +7,7 @@
   "scripts": {
     "es": "npx tsc --noEmit && yarn format && rm -rf dist/* && node build.js",
     "sync": "rsync -rv --delete dist/ /mnt/c/Users/takeshikoino/AppData/Local/Screeps/scripts/screeps.com/dist",
+    "sync:sim": "rsync -rv --delete dist/ /mnt/c/Users/takeshikoino/AppData/Local/Screeps/scripts/screeps.com/sim",
     "prepare": "husky",
     "format": "prettier --cache --write . && yarn lint --fix",
     "lint": "eslint --cache",
