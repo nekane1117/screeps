@@ -2416,33 +2416,29 @@ var behavior15 = (creep) => {
       console.log(`${creep.name}:${RETURN_CODE_DECODER[signed.toString()]}`);
     }
   }
-  if (creep.room.controller && creep.room.controller?.ticksToDowngrade < 2e5 || getSitesInRoom(creep.room).length === 0) {
-    creep.memory.worked = creep.upgradeController(controller);
-    switch (creep.memory.worked) {
-      // 資源不足
-      case ERR_NOT_ENOUGH_RESOURCES:
-        changeMode(creep, "G");
-        break;
-      case ERR_NOT_IN_RANGE:
-        if (creep.memory.mode === "W") {
-          moveMeTo(controller, { range: 3 });
-        }
-        break;
-      // 有りえない系
-      case ERR_NOT_OWNER:
-      case ERR_INVALID_TARGET:
-      case ERR_NO_BODYPART:
-        console.log(`${creep.name} upgradeController returns ${RETURN_CODE_DECODER[creep.memory.worked.toString()]}`);
-        creep.say(RETURN_CODE_DECODER[creep.memory.worked.toString()]);
-        break;
-      // 問題ない系
-      case OK:
-      case ERR_BUSY:
-      default:
-        break;
-    }
-  } else {
-    creep.memory.worked = void 0;
+  creep.memory.worked = creep.upgradeController(controller);
+  switch (creep.memory.worked) {
+    // 資源不足
+    case ERR_NOT_ENOUGH_RESOURCES:
+      changeMode(creep, "G");
+      break;
+    case ERR_NOT_IN_RANGE:
+      if (creep.memory.mode === "W") {
+        moveMeTo(controller, { range: 3 });
+      }
+      break;
+    // 有りえない系
+    case ERR_NOT_OWNER:
+    case ERR_INVALID_TARGET:
+    case ERR_NO_BODYPART:
+      console.log(`${creep.name} upgradeController returns ${RETURN_CODE_DECODER[creep.memory.worked.toString()]}`);
+      creep.say(RETURN_CODE_DECODER[creep.memory.worked.toString()]);
+      break;
+    // 問題ない系
+    case OK:
+    case ERR_BUSY:
+    default:
+      break;
   }
   const store = findStore(creep);
   creep.memory.storeId = store?.id;
@@ -3116,7 +3112,7 @@ function checkSpawnBuilder(room) {
     return false;
   }
   const { bodies: builderBodies } = filterBodiesByCost("builder", room.energyCapacityAvailable);
-  const requireWorkCount = getSitesInRoom(room).length === 0 ? 1 : Math.max(1, findMyStructures(room).source.length * 2);
+  const requireWorkCount = getSitesInRoom(room).length === 0 ? 1 : Math.max(1, findMyStructures(room).source.length * 2 * 2);
   return _.sum(
     builder.filter((g) => {
       return builderBodies.length * CREEP_SPAWN_TIME < (g.ticksToLive || Infinity);
@@ -3168,9 +3164,10 @@ var behavior18 = (controller) => {
   const mainSpawn = getMainSpawn(controller.room);
   if (mainSpawn) {
     const myContainer = getContollerContainer(controller);
+    const constructionSites = getSitesInRoom(controller.room);
     const upgraderBody = getUpgraderBody(controller.room);
     if (myContainer) {
-      if (harvester.length > 0 && carrier.length > 0 && upgraderBody.length && controller.room.energyAvailable === controller.room.energyCapacityAvailable) {
+      if (harvester.length > 0 && carrier.length > 0 && upgraderBody.length && constructionSites.length === 0 && controller.room.energyAvailable === controller.room.energyCapacityAvailable) {
         const spawn = _(getSpawnsInRoom(controller.room)).find((s) => !s.spawning);
         if (spawn) {
           spawn.spawnCreep(upgraderBody, `U_${controller.room.name}_${Game.time}`, {
@@ -3182,7 +3179,7 @@ var behavior18 = (controller) => {
           });
         }
       }
-      if (upgradeHauler.length == 0 && getSitesInRoom(controller.room).length === 0 && controller.room.energyAvailable === controller.room.energyCapacityAvailable && "store" in myContainer && myContainer.store.energy / myContainer.store.getCapacity(RESOURCE_ENERGY) < 0.2) {
+      if (upgradeHauler.length == 0 && constructionSites.length === 0 && controller.room.energyAvailable === controller.room.energyCapacityAvailable && "store" in myContainer && myContainer.store.energy / myContainer.store.getCapacity(RESOURCE_ENERGY) < 0.2) {
         const spawn = _(getSpawnsInRoom(controller.room)).find((s) => !s.spawning);
         const maxBody = [MOVE, WORK];
         for (let i = 1; i < controller.pos.getRangeTo(mainSpawn) * 2 * 1.5; i++) {

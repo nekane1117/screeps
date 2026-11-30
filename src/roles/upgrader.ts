@@ -1,4 +1,4 @@
-import { findMyStructures, getLabs, getSitesInRoom } from "../utils";
+import { findMyStructures, getLabs } from "../utils";
 import { RETURN_CODE_DECODER, customMove, getCreepsInRoom, getMainSpawn, pickUpAll } from "../utils/creep";
 
 const behavior: CreepBehavior = (creep: Creeps) => {
@@ -39,36 +39,31 @@ const behavior: CreepBehavior = (creep: Creeps) => {
       console.log(`${creep.name}:${RETURN_CODE_DECODER[signed.toString()]}`);
     }
   }
+  // upgradeController
+  creep.memory.worked = creep.upgradeController(controller);
 
-  if ((creep.room.controller && creep.room.controller?.ticksToDowngrade < 200000) || getSitesInRoom(creep.room).length === 0) {
-    // upgradeController
-    creep.memory.worked = creep.upgradeController(controller);
-
-    switch (creep.memory.worked) {
-      // 資源不足
-      case ERR_NOT_ENOUGH_RESOURCES:
-        changeMode(creep, "G");
-        break;
-      case ERR_NOT_IN_RANGE:
-        if (creep.memory.mode === "W") {
-          moveMeTo(controller, { range: 3 });
-        }
-        break;
-      // 有りえない系
-      case ERR_NOT_OWNER:
-      case ERR_INVALID_TARGET:
-      case ERR_NO_BODYPART:
-        console.log(`${creep.name} upgradeController returns ${RETURN_CODE_DECODER[creep.memory.worked.toString()]}`);
-        creep.say(RETURN_CODE_DECODER[creep.memory.worked.toString()]);
-        break;
-      // 問題ない系
-      case OK:
-      case ERR_BUSY:
-      default:
-        break;
-    }
-  } else {
-    creep.memory.worked = undefined;
+  switch (creep.memory.worked) {
+    // 資源不足
+    case ERR_NOT_ENOUGH_RESOURCES:
+      changeMode(creep, "G");
+      break;
+    case ERR_NOT_IN_RANGE:
+      if (creep.memory.mode === "W") {
+        moveMeTo(controller, { range: 3 });
+      }
+      break;
+    // 有りえない系
+    case ERR_NOT_OWNER:
+    case ERR_INVALID_TARGET:
+    case ERR_NO_BODYPART:
+      console.log(`${creep.name} upgradeController returns ${RETURN_CODE_DECODER[creep.memory.worked.toString()]}`);
+      creep.say(RETURN_CODE_DECODER[creep.memory.worked.toString()]);
+      break;
+    // 問題ない系
+    case OK:
+    case ERR_BUSY:
+    default:
+      break;
   }
 
   // withdraw

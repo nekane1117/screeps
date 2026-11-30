@@ -2,6 +2,7 @@ import builder from "./builder";
 import carrier from "./carrier";
 import claimer from "./claimer";
 import defender from "./defender";
+import dismantler from "./dismantler";
 import gatherer from "./gatherer";
 import harvester from "./harvester";
 import hauler from "./hauler";
@@ -16,6 +17,7 @@ export const behaviors: Record<ROLES, CreepBehavior> = {
   claimer,
   gatherer,
   defender,
+  dismantler,
   harvester,
   hauler,
   labManager,

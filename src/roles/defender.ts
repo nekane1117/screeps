@@ -54,7 +54,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
       }
 
       // 射程内の敵のあれこれ
-      if (target) {
+      if ((creep.room.controller?.safeMode || 0) === 0 && target) {
         creep.rangedAttack(target);
         if (creep.pos.isNearTo(target)) {
           if ("structureType" in target) {

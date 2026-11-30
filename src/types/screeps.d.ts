@@ -1,6 +1,17 @@
 /// <reference types="screeps" />
 declare type ROLES =
-  "builder" | "carrier" | "claimer" | "defender" | "gatherer" | "harvester" | "hauler" | "labManager" | "mineralHarvester" | "upgrader" | "upgradeHauler";
+  | "builder"
+  | "carrier"
+  | "claimer"
+  | "defender"
+  | "dismantler"
+  | "gatherer"
+  | "harvester"
+  | "hauler"
+  | "labManager"
+  | "mineralHarvester"
+  | "upgrader"
+  | "upgradeHauler";
 declare interface CreepMemory {
   role: ROLES;
   baseRoom: string;
@@ -153,6 +164,7 @@ declare type CreepsCache = Partial<{
   carrier: Carrier[];
   claimer: Claimer[];
   defender: Defender[];
+  dismantler: Dismantler[];
   gatherer: Gatherer[];
   harvester: Harvester[];
   hauler: Hauler[];
@@ -209,6 +221,23 @@ declare interface BuilderMemory extends CreepMemory {
   built?: ReturnType<Creeps["build"]>;
   /** 資源をもらいに行く先 */
   storeId?: Id<AnyStoreStructure | Ruin>;
+}
+
+declare interface Dismantler extends Creep {
+  memory: DismantlerMemory;
+}
+
+declare interface DismantlerMemory extends CreepMemory {
+  role: "dismantler";
+  /** 今何してるか
+   * W : 作業中
+   * D : 配送中
+   */
+  mode: "W" | "D";
+  /** 今建てたいもの */
+  targetId?: AnyStructure["id"] | null;
+  /** 輸送先 */
+  transferId?: AnyStoreStructure["id"] | null;
 }
 
 declare interface Carrier extends Creep {
