@@ -8,7 +8,7 @@ export const COMMODITY_INGREDIENTS = _(ObjectEntries(COMMODITIES))
   .map(([key, value]) => {
     return [key, ...ObjectKeys(value.components)];
   })
-  .flatten<ResourceConstant>()
+  .flatten<CommoditiesTypes | DepositConstant>()
   .uniq();
 
 export const TRANSFER_THRESHOLD = 1000;

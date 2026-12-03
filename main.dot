@@ -64,14 +64,14 @@ strict digraph "dependency-cruiser output"{
     "src/roles/index.ts" -> "src/roles/gatherer.ts"
     "src/roles/index.ts" -> "src/roles/harvester.ts"
     "src/roles/index.ts" -> "src/roles/hauler.ts"
-    "src/roles/index.ts" -> "src/roles/labManager.ts"
+    "src/roles/index.ts" -> "src/roles/labCarrier.ts"
     "src/roles/index.ts" -> "src/roles/mineralHarvester.ts"
     "src/roles/index.ts" -> "src/roles/upgradeHauler.ts"
     "src/roles/index.ts" -> "src/roles/upgrader.ts"
-    subgraph "cluster_src" {label="src" subgraph "cluster_src/roles" {label="roles" "src/roles/labManager.ts" [label=<labManager.ts> tooltip="labManager.ts" URL="src/roles/labManager.ts" fillcolor="#ddfeff"] } }
-    "src/roles/labManager.ts" -> "src/constants.ts"
-    "src/roles/labManager.ts" -> "src/utils/index.ts"
-    "src/roles/labManager.ts" -> "src/utils/creep.ts"
+    subgraph "cluster_src" {label="src" subgraph "cluster_src/roles" {label="roles" "src/roles/labCarrier.ts" [label=<labCarrier.ts> tooltip="labCarrier.ts" URL="src/roles/labCarrier.ts" fillcolor="#ddfeff"] } }
+    "src/roles/labCarrier.ts" -> "src/constants.ts"
+    "src/roles/labCarrier.ts" -> "src/utils/index.ts"
+    "src/roles/labCarrier.ts" -> "src/utils/creep.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/roles" {label="roles" "src/roles/mineralHarvester.ts" [label=<mineralHarvester.ts> tooltip="mineralHarvester.ts" URL="src/roles/mineralHarvester.ts" fillcolor="#ddfeff"] } }
     "src/roles/mineralHarvester.ts" -> "src/constants.ts"
     "src/roles/mineralHarvester.ts" -> "src/utils/index.ts"

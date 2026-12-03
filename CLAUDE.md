@@ -64,7 +64,7 @@ creep の生成は 1 か所にまとまっていない。その役割を必要�
 - `room/index.ts` — harvester、carrier、defender、builder、gatherer
 - `structures/controller.ts` — upgrader
 - `structures/extractor.ts` — mineralHarvester
-- `room/labManager.ts` — labManager
+- `room/labCarrier.ts` — labCarrier
 - `flags/red.ts` — claimer
 
 creep 名は `<接頭辞>_<部屋名>_<Game.time>` の形にする。最初の `_` より前の接頭辞が、毎 tick creep の上に表示される。体の構成は `utils/creep.ts` の `filterBodiesByCost(role, energy)` / `getCarrierBody` で決める。

@@ -8,7 +8,7 @@ declare type ROLES =
   | "gatherer"
   | "harvester"
   | "hauler"
-  | "labManager"
+  | "labCarrier"
   | "mineralHarvester"
   | "upgrader"
   | "upgradeHauler";
@@ -33,7 +33,7 @@ declare interface CreepMemory {
 }
 
 /** 全部のCreepの型 */
-declare type Creeps = Creep | Harvester | Upgrader | Builder | Carrier | Claimer | MineralHarvester | Defender | LabManager;
+declare type Creeps = Creep | Harvester | Upgrader | Builder | Carrier | Claimer | MineralHarvester | Defender | LabCarrier;
 
 declare type StoreTarget = StructureContainer | StructureSpawn | StructureExtension | StructureStorage | StructureLink | StructureTerminal | StructureFactory;
 
@@ -145,7 +145,7 @@ declare interface RoomMemory {
     };
   };
 
-  labs: Partial<Record<Id<StructureLab>, LabMemory>>;
+  labs?: Partial<Record<Id<StructureLab>, LabMemory>>;
 
   /** Measure carry size */
   carrySize?: Partial<{
@@ -180,7 +180,7 @@ declare type CreepsCache = Partial<{
   gatherer: Gatherer[];
   harvester: Harvester[];
   hauler: Hauler[];
-  labManager: LabManager[];
+  labCarrier: LabCarrier[];
   mineralHarvester: MineralHarvester[];
   upgrader: Upgrader[];
   upgradeHauler: UpgradeHauler[];
@@ -317,23 +317,27 @@ declare interface DefenderMemory extends CreepMemory {
   targetId?: Id<AnyCreep> | Id<Structure>;
 }
 
-declare interface LabManager extends Creep {
-  memory: LabManagerMemory;
+declare interface LabCarrier extends Creep {
+  memory: LabCarrierMemory;
 }
 
-declare interface LabManagerMemory extends CreepMemory {
-  role: "labManager";
+declare interface LabCarrierMemory extends CreepMemory {
+  role: "labCarrier";
   /** 今何してるか
-   * working    : 作業中
-   * collecting : 資源取得中
+   * - LW :ラボ誤りモード
+   * - LC :ラボ完了モード
+   * - LR :ラボリクエストモード
+   * - TO:ターミナルから戻すモード
+   * - TI:ターミナルへ配達モード
+   * - N :やることが無いモード(持っているものがあればしまう)
    */
-  mode: "D" | "G";
+  mode: "LW" | "LC" | "LR" | "TO" | "TI" | "N";
   /** 担当倉庫 */
   storeId?: Id<StructureLab | StructureTerminal | StructureFactory | StructureStorage>;
-  /** 担当倉庫 */
+  /** 指定のミネラル */
   mineralType?: ResourceConstant;
   /** 配送先 */
-  transferId?: Id<Parameters<Creep["transfer"]>[0]>;
+  transferId?: Id<AnyStoreStructure>;
 
   balancing?: boolean;
 }

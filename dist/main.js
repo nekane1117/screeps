@@ -81,7 +81,7 @@ var IDEAL_BODY = Object.freeze({
   dismantler: [],
   hauler: [],
   carrier: [],
-  labManager: [MOVE, CARRY, CARRY],
+  labCarrier: [MOVE, CARRY, CARRY],
   defender: _.range(50).map((i) => {
     const b = [MOVE, RANGED_ATTACK, RANGED_ATTACK, MOVE, HEAL, HEAL, MOVE, TOUGH, ATTACK];
     return b[i % b.length];
@@ -329,7 +329,9 @@ function pickUpAll(creep, resourceType = RESOURCE_ENERGY) {
 }
 function withdrawBy(creep, roles, type = RESOURCE_ENERGY) {
   return creep.pos.findInRange(FIND_MY_CREEPS, 1, {
-    filter: (c) => roles.includes(c.memory.role)
+    filter: (c) => {
+      return roles.includes(c.memory.role) || creep.memory.role === c.memory.role && creep.store.getUsedCapacity(type) > c.store.getUsedCapacity(type) && creep.store.getFreeCapacity(type) < c.store.getUsedCapacity(type);
+    }
   }).map((t) => t.transfer(creep, type));
 }
 function toColor({ id }) {
@@ -391,7 +393,7 @@ var DEFAULT_CREEP_RANGE = {
   gatherer: 1,
   harvester: 1,
   hauler: 1,
-  labManager: 1,
+  labCarrier: 1,
   mineralHarvester: 1,
   upgrader: 1,
   upgradeHauler: 1
@@ -437,7 +439,7 @@ function getRoomResouces(room) {
     timestamp: Game.time
   };
   const { factory } = findMyStructures(room);
-  for (const storage of _.compact([room.storage, room.terminal, factory, ...getLabs(room).run(), ...getCreepsInRoom(room).labManager || []])) {
+  for (const storage of _.compact([room.storage, room.terminal, factory, ...getLabs(room).run(), ...getCreepsInRoom(room).labCarrier || []])) {
     for (const resource of RESOURCES_ALL) {
       roomResouces[resource] = (roomResouces[resource] || 0) + (storage.store.getUsedCapacity(resource) ?? 0);
     }
@@ -623,7 +625,7 @@ function getLabs(room) {
   const lab = findMyStructures(room).lab;
   return _(lab).map((lab2) => {
     return Object.assign(lab2, {
-      memory: room.memory.labs[lab2.id]
+      memory: room.memory.labs?.[lab2.id]
     });
   });
 }
@@ -808,7 +810,7 @@ var behavior6 = (creep) => {
   if (!isCarrier(creep)) {
     return console.log(`${creep.name} is not Carrier`);
   }
-  function checkMode2() {
+  function checkMode3() {
     if (!isCarrier(creep)) {
       return console.log(`${creep.name} is not Carrier`);
     }
@@ -834,7 +836,7 @@ var behavior6 = (creep) => {
       }
     }
   }
-  checkMode2();
+  checkMode3();
   const center = room.storage || getMainSpawn(room);
   if (!center) {
     return creep.say("center not found");
@@ -894,11 +896,11 @@ var behavior6 = (creep) => {
           // 空の時
           case ERR_NOT_ENOUGH_RESOURCES:
             creep.memory.storeId = void 0;
-            checkMode2();
+            checkMode3();
             break;
           // お腹いっぱい
           case ERR_FULL:
-            checkMode2();
+            checkMode3();
             break;
           // 有りえない系
           case ERR_NOT_IN_RANGE:
@@ -914,7 +916,7 @@ var behavior6 = (creep) => {
           case ERR_BUSY:
           default:
             creep.memory.storeId = void 0;
-            checkMode2();
+            checkMode3();
             break;
         }
       }
@@ -941,7 +943,7 @@ var behavior6 = (creep) => {
         switch (returnVal) {
           // 手持ちがない
           case ERR_NOT_ENOUGH_RESOURCES:
-            checkMode2();
+            checkMode3();
             break;
           // 対象が変
           case ERR_INVALID_TARGET:
@@ -1035,7 +1037,7 @@ var behavior7 = (creep) => {
       ...opt
     });
   };
-  const checkMode2 = () => {
+  const checkMode3 = () => {
     const newMode = ((c) => {
       if (c.memory.mode === "W" && c.store.energy === 0) {
         return "G";
@@ -1054,7 +1056,7 @@ var behavior7 = (creep) => {
       creep.say(creep.memory.mode);
     }
   };
-  checkMode2();
+  checkMode3();
   const { road, rampart, container, link } = findMyStructures(creep.room);
   if (creep.memory.mode === "W") {
     if (creep.memory.firstAidId) {
@@ -1297,53 +1299,10 @@ function findBuildTarget(creep) {
       return site.id;
     }
   }
+  const room = Game.rooms[creep.memory.baseRoom];
+  const center = room.storage || getMainSpawn(room) || room.getPositionAt(25, 25);
   return _(getSitesInRoom(Game.rooms[creep.memory.baseRoom])).sortBy((s) => {
-    const getPriority = () => {
-      if (creep.room.energyCapacityAvailable > 600) {
-        const priority = [
-          // 壁は急ぐ
-          STRUCTURE_RAMPART,
-          STRUCTURE_WALL,
-          // とりあえず輸送
-          STRUCTURE_ROAD,
-          // 仮倉庫
-          STRUCTURE_CONTAINER,
-          // 仮倉庫
-          STRUCTURE_SPAWN,
-          // 輸送
-          STRUCTURE_LINK,
-          // extension
-          STRUCTURE_EXTENSION,
-          // 防衛
-          STRUCTURE_TOWER,
-          // 貯蔵
-          STRUCTURE_STORAGE,
-          // LAB
-          STRUCTURE_TERMINAL,
-          STRUCTURE_LAB
-        ];
-        const idx = priority.findIndex((c) => c === s.structureType);
-        if (idx >= 0) {
-          return idx;
-        } else {
-          return priority.length;
-        }
-      } else {
-        const { spawn } = findMyStructures(creep.room);
-        if (spawn.length === 0) {
-          if (s.structureType === STRUCTURE_SPAWN) {
-            return 1;
-          } else if (s.structureType === STRUCTURE_EXTENSION) {
-            return 2;
-          } else {
-            return 3;
-          }
-        } else {
-          return 0;
-        }
-      }
-    };
-    return getPriority() * 1e6 + (s.progressTotal - s.progress) * (s.pos.getRangeTo(getMainSpawn(creep.room) || creep) + 1);
+    return s.pos.getRangeTo(center) * (100 - s.progress / s.progressTotal * 100);
   }).first()?.id;
 }
 var WALL_ROAD_DECAY = 15e3;
@@ -1495,7 +1454,7 @@ var behavior10 = (creep) => {
   if (!isTarget(creep)) {
     return console.log(`${creep.name} is not Dismantler`);
   }
-  const checkMode2 = () => {
+  const checkMode3 = () => {
     const workUnit = creep.getActiveBodyparts(WORK) / 4;
     let nextMode = creep.memory.mode;
     if (creep.store.energy < workUnit) {
@@ -1509,7 +1468,7 @@ var behavior10 = (creep) => {
       creep.memory.transferId = void 0;
     }
   };
-  checkMode2();
+  checkMode3();
   if (creep.memory.mode === "D") {
     let storage = creep.memory.transferId && Game.getObjectById(creep.memory.transferId);
     if (!storage || storage.store.getFreeCapacity(RESOURCE_ENERGY) === 0) {
@@ -1577,7 +1536,7 @@ var behavior11 = (creep) => {
   if (!creep.room.storage) {
     return creep.suicide();
   }
-  function checkMode2() {
+  function checkMode3() {
     if (!isGatherer(creep)) {
       return console.log(`${creep.name} is not Gatherer`);
     }
@@ -1602,7 +1561,7 @@ var behavior11 = (creep) => {
       }
     }
   }
-  checkMode2();
+  checkMode3();
   const center = room.storage || getMainSpawn(room);
   if (!center) {
     return creep.say("center not found");
@@ -1655,11 +1614,11 @@ var behavior11 = (creep) => {
           // 空の時
           case ERR_NOT_ENOUGH_RESOURCES:
             creep.memory.storeId = void 0;
-            checkMode2();
+            checkMode3();
             break;
           // お腹いっぱい
           case ERR_FULL:
-            checkMode2();
+            checkMode3();
             break;
           // 有りえない系
           case ERR_NOT_IN_RANGE:
@@ -1676,7 +1635,7 @@ var behavior11 = (creep) => {
           case ERR_BUSY:
           default:
             creep.memory.storeId = void 0;
-            checkMode2();
+            checkMode3();
             break;
         }
       }
@@ -1693,7 +1652,7 @@ var behavior11 = (creep) => {
       switch (returnVal) {
         // 手持ちがない
         case ERR_NOT_ENOUGH_RESOURCES:
-          checkMode2();
+          checkMode3();
           break;
         // 対象が変
         // 有りえない系
@@ -1880,7 +1839,7 @@ var behavior13 = (creep) => {
       return creep.suicide();
     }
   }
-  const checkMode2 = () => {
+  const checkMode3 = () => {
     let newMode = creep.memory.mode;
     if (creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0) {
       newMode = "D";
@@ -1894,7 +1853,7 @@ var behavior13 = (creep) => {
       delete creep.memory.transferId;
     }
   };
-  checkMode2();
+  checkMode3();
   if (memory.mode === "D") {
     let storage = memory.transferId && Game.getObjectById(memory.transferId);
     if (!storage || storage.store.getFreeCapacity(RESOURCE_ENERGY) === 0) {
@@ -1952,82 +1911,196 @@ function isTarget2(c) {
   return "role" in c.memory && c.memory.role === "hauler";
 }
 
-// src/roles/labManager.ts
+// src/roles/labCarrier.ts
 var behavior14 = (creep) => {
   const { room } = creep;
-  const terminal = room.terminal;
-  if (!terminal) {
+  const { terminal, storage } = room;
+  if (!terminal || !storage) {
     return ERR_NOT_FOUND;
   }
   const moveMeTo = (target, opt) => customMove(creep, target, {
     ...opt
   });
-  if (!isLabManager(creep)) {
-    return console.log(`${creep.name} is not LabManager`);
+  if (!isTarget3(creep)) {
+    return console.log(`${creep.name} is not LabCarrier`);
   }
-  function checkMode2() {
-    if (!isLabManager(creep)) {
-      return console.log(`${creep.name} is not LabManager`);
+  if (creep.store.getUsedCapacity() === 0) {
+    const labs = getLabState(room);
+    const nextMode = checkMode(creep, labs);
+    creep.memory.mode = nextMode.mode;
+    creep.memory.mineralType = nextMode.mineralType;
+    creep.memory.storeId = nextMode.storeId;
+    creep.memory.transferId = nextMode.transferId;
+  }
+  if (creep.memory.mode !== "N" && !creep.memory.mineralType) {
+    return ERR_NOT_FOUND;
+  }
+  const withdrawBy2 = (target, resource, amount) => {
+    if (!target) {
+      return ERR_NOT_FOUND;
     }
-    const newMode = creep.store.getUsedCapacity() === 0 ? "G" : "D";
-    if (creep.memory.mode !== newMode) {
-      creep.say(newMode);
-      creep.memory.mode = newMode;
-      if (newMode === "G") {
-        creep.memory.storeId = void 0;
-        creep.memory.mineralType = void 0;
+    const result = creep.withdraw(target, resource, amount);
+    switch (result) {
+      case ERR_NOT_IN_RANGE:
+        return moveMeTo(target);
+      default:
+        return result;
+    }
+  };
+  const transferTo = (target, resource, amount) => {
+    if (!target) {
+      return ERR_NOT_FOUND;
+    }
+    const result = creep.transfer(target, resource, amount);
+    switch (result) {
+      case ERR_NOT_IN_RANGE:
+        return moveMeTo(target);
+      case ERR_FULL:
+      case ERR_INVALID_TARGET:
+      case ERR_NOT_ENOUGH_RESOURCES:
+        creep.memory.mode = "N";
+        return result;
+      default:
+        return result;
+    }
+  };
+  const modeN = () => {
+    const type = Object.entries(creep.store).find(([_2, value]) => typeof value === "number" && value > 0)?.[0];
+    if (!type) {
+      return OK;
+    }
+    return transferTo(terminal.store[type] < getTerminalTarget(room, type) ? terminal : storage, type);
+  };
+  const modeLWorLC = () => {
+    if (creep.store.getUsedCapacity() > 0) {
+      const transferType = Object.entries(creep.store).find(([_2, value]) => typeof value === "number" && value > 0)?.at(0);
+      return transferTo(creep.memory.transferId && Game.getObjectById(creep.memory.transferId), transferType);
+    } else {
+      const lab = creep.memory.storeId && Game.getObjectById(creep.memory.storeId);
+      if (!lab || !("mineralType" in lab) || !lab.mineralType) {
+        console.log("lab is " + (lab && lab.structureType));
+        return ERR_INVALID_TARGET;
       }
-      creep.memory.transferId = void 0;
+      return withdrawBy2(lab, lab.mineralType);
+    }
+  };
+  const modeLR = () => {
+    if (!creep.memory.mineralType) {
+      return ERR_INVALID_ARGS;
+    }
+    if (creep.store.getUsedCapacity() > 0) {
+      return transferTo(creep.memory.transferId && Game.getObjectById(creep.memory.transferId), creep.memory.mineralType);
+    } else {
+      const storage2 = creep.memory.storeId && Game.getObjectById(creep.memory.storeId);
+      if (!storage2) {
+        return ERR_NOT_FOUND;
+      }
+      return withdrawBy2(storage2, creep.memory.mineralType);
+    }
+  };
+  const modeTO = () => {
+    if (!creep.memory.mineralType) {
+      return ERR_INVALID_ARGS;
+    }
+    if (creep.store.getUsedCapacity() === 0) {
+      const amount = Math.min(
+        terminal.store[creep.memory.mineralType] - getTerminalTarget(room, creep.memory.mineralType),
+        creep.store.getFreeCapacity(creep.memory.mineralType)
+      );
+      if (amount <= 0) {
+        return ERR_NOT_ENOUGH_RESOURCES;
+      }
+      return withdrawBy2(terminal, creep.memory.mineralType, amount);
+    } else {
+      const transferTarget = Object.entries(creep.store).find(([_2, value]) => typeof value === "number" && value > 0)?.[0];
+      if (!transferTarget) {
+        return ERR_INVALID_ARGS;
+      }
+      return transferTo(storage, transferTarget);
+    }
+  };
+  const modeTI = () => {
+    if (!creep.memory.mineralType) {
+      return ERR_INVALID_ARGS;
+    }
+    if (creep.store.getUsedCapacity() === 0) {
+      const amount = Math.min(
+        getTerminalTarget(room, creep.memory.mineralType) - terminal.store[creep.memory.mineralType],
+        storage.store[creep.memory.mineralType],
+        creep.store.getFreeCapacity(creep.memory.mineralType)
+      );
+      if (amount <= 0) {
+        return ERR_NOT_ENOUGH_RESOURCES;
+      }
+      return withdrawBy2(storage, creep.memory.mineralType, amount);
+    } else {
+      const transferTarget = Object.entries(creep.store).find(([_2, value]) => typeof value === "number" && value > 0)?.[0];
+      if (!transferTarget) {
+        return ERR_INVALID_ARGS;
+      }
+      return transferTo(terminal, transferTarget);
+    }
+  };
+  if (creep.memory.mode === "N") {
+    return modeN();
+  }
+  if (creep.memory.mode === "LW" || creep.memory.mode === "LC" || creep.memory.mode === "LR") {
+    if (creep.memory.mode === "LW" || creep.memory.mode === "LC") {
+      return modeLWorLC();
+    } else if (creep.memory.mode === "LR") {
+      return modeLR();
+    }
+  } else {
+    if (creep.memory.mode === "TO") {
+      return modeTO();
+    } else {
+      return modeTI();
     }
   }
-  checkMode2();
-  const alpha = 1 / CREEP_LIFE_TIME;
-  (creep.room.memory.carrySize = creep.room.memory.carrySize || {}).labManager = Math.max(
-    100,
-    (creep.room.memory.carrySize?.labManager || 100) * (1 - alpha) + creep.store.getUsedCapacity() * alpha
-  );
-  const { factory } = findMyStructures(creep.room);
-  const labs = getLabs(room);
-  if (creep.memory.storeId) {
-    const store = Game.getObjectById(creep.memory.storeId);
-    if (store && "store" in store && store.store.energy < CARRY_CAPACITY) {
-      creep.memory.storeId = void 0;
-    }
-  }
-  const { wrong, requesting, completed } = labs.sortBy((l) => {
+};
+var labCarrier_default = behavior14;
+function getTerminalTarget(room, type) {
+  const roomMineral = room.find(FIND_MINERALS).at(0);
+  return type === RESOURCE_ENERGY || roomMineral?.mineralType === type ? TRANSFER_THRESHOLD * 10 : TRANSFER_THRESHOLD * 2;
+}
+function isTarget3(creep) {
+  return creep.memory.role === "labCarrier";
+}
+function getLabState(room) {
+  return getLabs(room).sortBy((l) => {
     if (l.memory.expectedType) {
       return l.store[l.memory.expectedType];
     } else {
       return Infinity;
     }
   }).reduce(
-    (mapping, structure) => {
-      if (!structure.memory.expectedType) {
+    (mapping, lab) => {
+      if (!lab.memory.expectedType) {
         return mapping;
       }
-      if (structure.mineralType) {
-        if (structure.mineralType !== structure.memory.expectedType) {
-          mapping.wrong.push(structure);
-        } else if (isCompound(structure.mineralType)) {
-          if (structure.store[structure.mineralType] > TRANSFER_THRESHOLD * 2) {
-            mapping.completed.push(structure);
-          } else if (structure.store[structure.mineralType] <= TRANSFER_THRESHOLD) {
-            mapping.requesting.push(structure);
+      if (lab.mineralType) {
+        if (lab.mineralType !== lab.memory.expectedType && lab.store[lab.mineralType] > 0) {
+          mapping.wrong.push(lab);
+        } else if (isCompound(lab.mineralType)) {
+          if (lab.store[lab.mineralType] > TRANSFER_THRESHOLD * 2) {
+            mapping.completed.push(lab);
+          } else if (lab.store[lab.mineralType] <= TRANSFER_THRESHOLD) {
+            mapping.requesting.push(lab);
           } else {
-            mapping.noProblem.push(structure);
+            mapping.noProblem.push(lab);
           }
         } else {
-          if (structure.store.getFreeCapacity(structure.mineralType) > 1e3) {
-            mapping.requesting.push(structure);
+          if (lab.store.getFreeCapacity(lab.mineralType) > 1e3) {
+            mapping.requesting.push(lab);
           } else {
-            mapping.noProblem.push(structure);
+            mapping.noProblem.push(lab);
           }
         }
       } else {
-        if (structure.memory.expectedType) {
-          mapping.requesting.push(structure);
+        if (lab.memory.expectedType) {
+          mapping.requesting.push(lab);
         } else {
-          mapping.completed.push(structure);
+          mapping.completed.push(lab);
         }
       }
       return mapping;
@@ -2039,202 +2112,67 @@ var behavior14 = (creep) => {
       wrong: []
     }
   );
-  if (!creep.memory.storeId && wrong.length > 0) {
-    const store = _(wrong).last();
-    creep.memory.storeId = store?.id;
-    creep.memory.mineralType = store?.mineralType || void 0;
-  }
-  if (!creep.memory.storeId) {
-    const store = _(completed).first();
-    creep.memory.storeId = store?.id;
-    creep.memory.mineralType = store?.mineralType || void 0;
-  }
-  if (!creep.memory.storeId) {
-    for (const req of requesting) {
-      if (req.memory.expectedType) {
-        const s = creep.pos.findClosestByRange(_.compact([creep.room.terminal, factory, creep.room.storage]), {
-          filter: (s2) => s2.store.getUsedCapacity(req.memory.expectedType) > 0
-        });
-        if (s) {
-          creep.memory.storeId = s?.id;
-          creep.memory.mineralType = req.memory.expectedType;
-          break;
-        }
-      }
-    }
-  }
-  creep.memory.balancing = false;
-  if (Game.cpu.bucket > 500) {
-    if (!creep.memory.storeId) {
-      const balanceTarget = _([
-        // ファクトリーで分配上限以上あるやつ
-        ...RESOURCES_ALL.map((resourceType) => {
-          return {
-            resourceType,
-            store: factory
-          };
-        }).filter((v) => isCommodityIngredients(v.resourceType) && (v.store?.store[v.resourceType] || 0) > _.ceil(TRANSFER_THRESHOLD, -2)),
-        // ターミナルで分配上限の2倍あるやつ
-        ...RESOURCES_ALL.map((resourceType) => {
-          return {
-            resourceType,
-            store: room.terminal
-          };
-        }).filter((v) => (v.store?.store[v.resourceType] || 0) > _.ceil(TRANSFER_THRESHOLD * 2, -2))
-      ]).first();
-      if (balanceTarget) {
-        creep.memory.storeId = balanceTarget.store?.id;
-        creep.memory.mineralType = balanceTarget.resourceType;
-        creep.memory.balancing = true;
-      }
-    }
-    if (!creep.memory.storeId) {
-      const shortage = _([
-        // ターミナルで分配上限無いやつ
-        ...RESOURCES_ALL.map((resourceType) => {
-          return {
-            resourceType,
-            store: room.terminal
-          };
-        }).filter((v) => {
-          return (v.store?.store[v.resourceType] || 0) < TRANSFER_THRESHOLD && (room.storage?.store[v.resourceType] || 0) > 0;
-        }),
-        // ファクトリーで分配上限以上無いやつ
-        ...factory ? RESOURCES_ALL.map((resourceType) => {
-          return {
-            resourceType,
-            store: factory
-          };
-        }).filter((v) => {
-          return (v.store?.store[v.resourceType] || 0) < TRANSFER_THRESHOLD / 2 && (room.storage?.store[v.resourceType] || 0) > 0;
-        }) : []
-      ]).first();
-      if (shortage) {
-        creep.memory.storeId = room.storage?.id;
-        creep.memory.mineralType = shortage.resourceType;
-        creep.memory.balancing = true;
-      }
-    }
-  }
-  if (creep.memory.storeId && creep.memory.mode === "G") {
-    const store = Game.getObjectById(creep.memory.storeId);
-    if (store) {
-      if (!creep.pos.isNearTo(store)) {
-        moveMeTo(store);
-      }
-      if (creep.pos.isNearTo(store)) {
-        creep.memory.worked = ((creep2) => {
-          if (creep2.memory.mineralType) {
-            return creep2.withdraw(store, creep2.memory.mineralType, creep2.memory.balancing ? 100 : void 0);
-          } else {
-            creep2.memory.storeId = void 0;
-            creep2.memory.mineralType = void 0;
-            return ERR_INVALID_ARGS;
-          }
-        })(creep);
-        switch (creep.memory.worked) {
-          // 空の時
-          case ERR_NOT_ENOUGH_RESOURCES:
-            creep.memory.storeId = void 0;
-            checkMode2();
-            break;
-          // お腹いっぱい
-          case ERR_FULL:
-            checkMode2();
-            break;
-          // 有りえない系
-          case ERR_NOT_IN_RANGE:
-          //先に判定してるのでないはず
-          case ERR_NOT_OWNER:
-          case ERR_INVALID_TARGET:
-          case ERR_INVALID_ARGS:
-            console.log(`${creep.name} withdraw returns ${RETURN_CODE_DECODER[creep.memory.worked.toString()]}`);
-            creep.say(RETURN_CODE_DECODER[creep.memory.worked.toString()]);
-            break;
-          // 問題ない系
-          case OK:
-          case ERR_BUSY:
-          default:
-            creep.memory.storeId = void 0;
-            checkMode2();
-            break;
-        }
-      }
-    }
-  }
-  const currentType = Object.entries(creep.store).find(([_type, amount]) => amount)?.[0];
-  if (creep.memory.transferId) {
-    const store = Game.getObjectById(creep.memory.transferId);
-    if (store && "store" in store && store.store.getFreeCapacity(currentType) === 0) {
-      creep.memory.transferId = void 0;
-    }
-  }
-  if (!creep.memory.transferId) {
-    if (!currentType) {
-      return ERR_NOT_ENOUGH_RESOURCES;
-    }
-    if (!creep.memory.transferId) {
-      creep.memory.transferId = requesting.find((lab) => lab.memory.expectedType === currentType)?.id;
-    }
-    if (!creep.memory.transferId) {
-      if (wrong.length > 0 || creep.memory.storeId !== terminal.id && terminal.store[currentType] < TRANSFER_THRESHOLD) {
-        creep.memory.transferId = terminal.id;
-      } else if (factory && creep.memory.storeId !== factory.id && factory.store[currentType] < TRANSFER_THRESHOLD / 2) {
-        creep.memory.transferId = factory.id;
-      } else {
-        creep.memory.transferId = creep.room.storage?.id;
-      }
-    }
-  }
-  if (creep.memory.transferId && creep.memory.mode === "D") {
-    const transferTarget = Game.getObjectById(creep.memory.transferId);
-    if (transferTarget) {
-      if (!creep.pos.isNearTo(transferTarget)) {
-        moveMeTo(transferTarget);
-      }
-      if (creep.pos.isNearTo(transferTarget)) {
-        Object.keys(creep.store).map((resourceType) => {
-          const returnVal = creep.transfer(transferTarget, resourceType);
-          switch (returnVal) {
-            // 手持ちがない
-            case ERR_NOT_ENOUGH_RESOURCES:
-              checkMode2();
-              break;
-            // 対象が変
-            case ERR_INVALID_TARGET:
-            // 対象が変
-            case ERR_FULL:
-              creep.memory.transferId = void 0;
-              break;
-            // 有りえない系
-            case ERR_NOT_IN_RANGE:
-            //先に判定してるのでないはず
-            case ERR_NOT_OWNER:
-            // 自creepじゃない
-            case ERR_INVALID_ARGS:
-              console.log(`${creep.name} transfer ${resourceType} returns ${RETURN_CODE_DECODER[returnVal.toString()]}`);
-              creep.say(RETURN_CODE_DECODER[returnVal.toString()].replace("ERR_", ""));
-              break;
-            // 問題ない系
-            case OK:
-            case ERR_BUSY:
-            // spawining
-            default:
-              break;
-          }
-        });
-      }
-    } else {
-      creep.memory.transferId = void 0;
-    }
-  }
-};
-var labManager_default = behavior14;
-function isLabManager(creep) {
-  return creep.memory.role === "labManager";
 }
-function isCommodityIngredients(r) {
-  return COMMODITY_INGREDIENTS.include(r);
+function checkMode({ room }, { completed, requesting, wrong }) {
+  const { terminal, storage } = room;
+  const request = _(requesting).map((lab) => {
+    const type = lab.memory.expectedType;
+    const from = type && _.compact([storage, terminal]).sort((a, b) => b.store[type] - a.store[type])[0];
+    return type && from && from.store[type] > 0 ? { lab, type, from } : void 0;
+  }).compact().first();
+  if (wrong.length) {
+    const lab = wrong.at(0);
+    return {
+      mode: "LW",
+      mineralType: lab.mineralType,
+      storeId: lab.id,
+      transferId: ((lab.mineralType && terminal?.store[lab.mineralType] || 0) <= TRANSFER_THRESHOLD * 2 ? terminal : storage)?.id
+    };
+  } else if (completed.length) {
+    const lab = completed.at(0);
+    return {
+      mode: "LC",
+      mineralType: lab.mineralType,
+      storeId: completed.at(0)?.id,
+      transferId: ((lab.mineralType && terminal?.store[lab.mineralType] || 0) <= TRANSFER_THRESHOLD * 2 ? terminal : storage)?.id
+    };
+  } else if (request) {
+    return {
+      mode: "LR",
+      mineralType: request.type,
+      storeId: request.from.id,
+      transferId: request.lab.id
+    };
+  } else {
+    if (!terminal) {
+      return { mode: "N" };
+    }
+    const fulfilled = Object.entries(terminal.store).find(([type, value]) => {
+      if (typeof value !== "number") {
+        return false;
+      }
+      return value > getTerminalTarget(room, type) * 1.5;
+    })?.[0];
+    if (fulfilled) {
+      return {
+        mode: "TO",
+        mineralType: fulfilled
+      };
+    }
+    const shortage = Object.entries(storage?.store || {}).find(([type, value]) => {
+      if (typeof value !== "number" || value <= 0) {
+        return false;
+      }
+      return terminal.store[type] < getTerminalTarget(room, type) / 2;
+    })?.[0];
+    if (shortage) {
+      return {
+        mode: "TI",
+        mineralType: shortage
+      };
+    }
+    return { mode: "N" };
+  }
 }
 
 // src/roles/mineralHarvester.ts
@@ -2253,7 +2191,7 @@ var behavior15 = (creep) => {
   if (!mineral) {
     return creep.suicide();
   }
-  const checkMode2 = () => {
+  const checkMode3 = () => {
     const newMode = ((c) => {
       if (c.memory.mode !== "D" && c.memory.mode !== "G") {
         return "G";
@@ -2278,7 +2216,7 @@ var behavior15 = (creep) => {
       creep.say(creep.memory.mode);
     }
   };
-  checkMode2();
+  checkMode3();
   if (creep.memory.mode === "D") {
     delivery(creep);
   } else {
@@ -2404,7 +2342,7 @@ function boost2(creep) {
 
 // src/roles/upgradeHauler.ts
 var behavior16 = (creep) => {
-  if (!isTarget3(creep)) {
+  if (!isTarget4(creep)) {
     console.log(`${creep.name} is not harvester`);
     return ERR_INVALID_TARGET;
   }
@@ -2434,7 +2372,7 @@ var behavior16 = (creep) => {
     return creep.say("NO CONTROLLER");
   }
   const { container, link } = findMyStructures(controller.room);
-  const checkMode2 = () => {
+  const checkMode3 = () => {
     let newMode = creep.memory.mode;
     if (creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0) {
       newMode = "D";
@@ -2448,7 +2386,7 @@ var behavior16 = (creep) => {
       delete creep.memory.transferId;
     }
   };
-  checkMode2();
+  checkMode3();
   if (memory.mode === "D") {
     let storage = memory.transferId && Game.getObjectById(memory.transferId);
     if (!storage || storage.store.getFreeCapacity(RESOURCE_ENERGY) === 0) {
@@ -2510,7 +2448,7 @@ var behavior16 = (creep) => {
   }
 };
 var upgradeHauler_default = behavior16;
-function isTarget3(c) {
+function isTarget4(c) {
   return "role" in c.memory && c.memory.role === "upgradeHauler";
 }
 
@@ -2707,7 +2645,7 @@ var behaviors = {
   dismantler: dismantler_default,
   harvester: harvester_default,
   hauler: hauler_default,
-  labManager: labManager_default,
+  labCarrier: labCarrier_default,
   mineralHarvester: mineralHarvester_default,
   upgrader: upgrader_default,
   upgradeHauler: upgradeHauler_default
@@ -2745,28 +2683,29 @@ function behavior19(labs, mineral) {
   const labId = labs.map((lab) => lab.id);
   Object.keys(firstLab.room.memory.labs).forEach((id) => {
     if (!labId.includes(id) && mineral.room) {
-      delete mineral.room.memory.labs[id];
+      delete mineral.room.memory.labs?.[id];
     }
   });
-  const { labManager = [] } = getCreepsInRoom(firstLab.room);
-  if (firstLab.room.terminal && firstLab.room.terminal.store.energy > TRANSFER_THRESHOLD && firstLab.room.energyAvailable === firstLab.room.energyCapacityAvailable && labManager.length === 0) {
+  const { labCarrier = [] } = getCreepsInRoom(firstLab.room);
+  if (firstLab.room.terminal && firstLab.room.terminal.store.energy > TRANSFER_THRESHOLD && firstLab.room.energyAvailable === firstLab.room.energyCapacityAvailable && labCarrier.length === 0) {
     const spawn = getSpawnsInRoom(firstLab.pos.roomName)?.find((s) => !s.spawning);
     if (spawn) {
-      spawn.spawnCreep(getManagerBody(firstLab.room), `Lm_${firstLab.room.name}_${Game.time}`, {
+      spawn.spawnCreep(getManagerBody(firstLab.room), `Lc_${firstLab.room.name}_${Game.time}`, {
         memory: {
           baseRoom: firstLab.room.name,
-          mode: "G",
-          role: "labManager"
+          mode: "LR",
+          role: "labCarrier"
         }
       });
     }
   }
   const labWithMemory = labs.map((lab) => {
-    const memory = lab.room.memory.labs[lab.id] || (lab.room.memory.labs[lab.id] = { expectedType: void 0 });
+    lab.room.memory.labs = lab.room.memory.labs || {};
+    const memory = lab.room.memory.labs?.[lab.id] || (lab.room.memory.labs[lab.id] = { expectedType: void 0 });
     return Object.assign(lab, { memory });
   });
   if (Game.time % (CREEP_LIFE_TIME / 3) === 0) {
-    room.memory.labMode = checkMode(room);
+    room.memory.labMode = checkMode2(room);
     const finalProducts = _.clone(LAB_STRATEGY[room.memory.labMode]);
     if (!finalProducts) {
       console.log("strategy is not defined: " + room.memory.labMode);
@@ -2800,7 +2739,7 @@ function behavior19(labs, mineral) {
     return;
   });
 }
-function checkMode(room) {
+function checkMode2(room) {
   const { builder = [], mineralHarvester = [] } = getCreepsInRoom(room);
   if (!isBoosted2(mineralHarvester)) {
     return "mineralHarvester";
@@ -2844,7 +2783,7 @@ function getManagerBody(room) {
   const safetyFactor = 2;
   const bodyCycle = [MOVE, CARRY, CARRY];
   let costTotal = 0;
-  const avgSize = room.memory.carrySize?.labManager || 100;
+  const avgSize = room.memory.carrySize?.labCarrier || 100;
   return _.range(Math.ceil(avgSize / CARRY_CAPACITY) * safetyFactor * 3).slice(0, 50).map((i) => {
     const parts = bodyCycle[i % bodyCycle.length];
     costTotal += BODYPART_COST[parts];
@@ -2992,10 +2931,10 @@ var NEIGHBORS = [
 // src/room/index.ts
 function roomBehavior(room) {
   const events = getPrevTickEvents(room);
-  if (events[EVENT_ATTACK].length) {
+  if (room.find(FIND_HOSTILE_CREEPS).length && events[EVENT_OBJECT_DESTROYED].length) {
     room.memory.attacked = Game.time - 1;
   }
-  if (Game.time - (room.memory.attacked || 0) < CREEP_LIFE_TIME && !room.controller?.safeMode && room.energyAvailable > SAFE_MODE_COST) {
+  if (Game.time - (room.memory.attacked || 0) < CREEP_LIFE_TIME && !room.controller?.safeMode) {
     room.controller?.activateSafeMode();
   }
   if (events[EVENT_OBJECT_DESTROYED].length) {
@@ -3028,7 +2967,7 @@ function roomBehavior(room) {
       claimer: 100,
       defender: 100,
       harvester: 100,
-      labManager: 100,
+      labCarrier: 100,
       mineralHarvester: 100,
       upgrader: 100
     };
@@ -3224,7 +3163,15 @@ function updateRoadMap(room) {
           )
         ]).compact().find((s) => s.structureType === STRUCTURE_ROAD);
         if (!road && Math.ceil(value) >= 10 && pos.findInRange([...source, ...roads, ...spawn, ...room.find(FIND_MY_STRUCTURES)], 3).length > 0) {
-          pos.createConstructionSite(STRUCTURE_ROAD);
+          if (pos.createConstructionSite(STRUCTURE_ROAD) === OK) {
+            Object.keys(room.memory.roadMap).forEach((strKey) => {
+              const key2 = Number(strKey);
+              if (Number.isNaN(key2)) {
+                return;
+              }
+              room.memory.roadMap[key2] = room.memory.roadMap[key2] && room.memory.roadMap[key2] / 2;
+            });
+          }
         }
       }
     }
@@ -3703,8 +3650,8 @@ function isTerminal(s) {
 }
 function getRoomResources(room) {
   const labs = getLabs(room);
-  const { labManager = [], mineralHarvester = [] } = getCreepsInRoom(room);
-  const targets = _([room.terminal, room.storage, ...labs.value(), ...labManager, ...mineralHarvester]).compact();
+  const { labCarrier = [], mineralHarvester = [] } = getCreepsInRoom(room);
+  const targets = _([room.terminal, room.storage, ...labs.value(), ...labCarrier, ...mineralHarvester]).compact();
   return RESOURCES_ALL.reduce(
     (v, type) => {
       return {
