@@ -1,5 +1,243 @@
 "use strict";
 
+// src/constants.ts
+var MY_NAME = "Nekane";
+var STORAGE_ENERGY_RESERVE = 5e4;
+var TRANSFER_THRESHOLD = 1e3;
+var LAB_STRATEGY = {
+  builder: RESOURCE_CATALYZED_LEMERGIUM_ACID,
+  mineralHarvester: RESOURCE_CATALYZED_UTRIUM_ALKALIDE,
+  upgrader: RESOURCE_CATALYZED_GHODIUM_ACID
+};
+var REVERSE_REACTIONS = {
+  GH: ["G", "H"],
+  GO: ["G", "O"],
+  GH2O: ["GH", "OH"],
+  XGH2O: ["GH2O", "X"],
+  XGHO2: ["GHO2", "X"],
+  GHO2: ["GO", "OH"],
+  KH: ["H", "K"],
+  LH: ["H", "L"],
+  OH: ["H", "O"],
+  UH: ["H", "U"],
+  ZH: ["H", "Z"],
+  KO: ["K", "O"],
+  ZK: ["K", "Z"],
+  KH2O: ["KH", "OH"],
+  XKH2O: ["KH2O", "X"],
+  XKHO2: ["KHO2", "X"],
+  KHO2: ["KO", "OH"],
+  LO: ["L", "O"],
+  UL: ["L", "U"],
+  LH2O: ["LH", "OH"],
+  XLH2O: ["LH2O", "X"],
+  XLHO2: ["LHO2", "X"],
+  LHO2: ["LO", "OH"],
+  UO: ["O", "U"],
+  ZO: ["O", "Z"],
+  UH2O: ["UH", "OH"],
+  UHO2: ["UO", "OH"],
+  ZH2O: ["ZH", "OH"],
+  ZHO2: ["ZO", "OH"],
+  XUH2O: ["UH2O", "X"],
+  XUHO2: ["UHO2", "X"],
+  G: ["UL", "ZK"],
+  XZH2O: ["X", "ZH2O"],
+  XZHO2: ["X", "ZHO2"],
+  H: void 0,
+  K: void 0,
+  L: void 0,
+  O: void 0,
+  U: void 0,
+  X: void 0,
+  Z: void 0
+};
+var ROAD_DECAY_AMOUNT_SWAMP = 500;
+var ROAD_DECAY_AMOUNT_WALL = 15e3;
+var ROOM_SIZE = 50;
+var ANALYSIS_UNIT = 500;
+
+// src/utils/index.ts
+function getCapacityRate(s, type = RESOURCE_ENERGY) {
+  if ("store" in s) {
+    return s.store.getUsedCapacity(type) / s.store.getCapacity(type);
+  } else {
+    return Infinity;
+  }
+}
+var findMyStructures = (room) => {
+  if (!room.memory.find) {
+    room.memory.find = {};
+  }
+  if (room.memory.find?.[FIND_STRUCTURES]?.time === Game.time) {
+    return room.memory.find[FIND_STRUCTURES].data;
+  } else {
+    return (room.memory.find[FIND_STRUCTURES] = {
+      time: Game.time,
+      data: room.find(FIND_STRUCTURES).reduce(
+        (structures2, s) => {
+          structures2.all.push(s);
+          switch (s.structureType) {
+            case STRUCTURE_CONTROLLER:
+              structures2.controller = s;
+              break;
+            case STRUCTURE_POWER_SPAWN:
+              structures2.powerSpawn = s;
+              break;
+            case STRUCTURE_STORAGE:
+              structures2.storage = s;
+              break;
+            case STRUCTURE_OBSERVER:
+              structures2.observer = s;
+              break;
+            case STRUCTURE_EXTRACTOR:
+              structures2.extractor = s;
+              break;
+            case STRUCTURE_TERMINAL:
+              structures2.terminal = s;
+              break;
+            case STRUCTURE_NUKER:
+              structures2.nuker = s;
+              break;
+            case STRUCTURE_FACTORY:
+              structures2.factory = s;
+              break;
+            default:
+              if (!("my" in s) || s.my) {
+                const list = structures2[s.structureType];
+                list?.push(s);
+              }
+              break;
+          }
+          return structures2;
+        },
+        {
+          all: [],
+          constructedWall: [],
+          container: [],
+          controller: room.controller,
+          extension: [],
+          extractor: void 0,
+          factory: void 0,
+          invaderCore: [],
+          keeperLair: [],
+          lab: [],
+          link: [],
+          nuker: void 0,
+          observer: void 0,
+          portal: [],
+          powerBank: [],
+          powerSpawn: void 0,
+          rampart: [],
+          road: [],
+          spawn: [],
+          storage: room.storage,
+          terminal: room.terminal,
+          tower: [],
+          source: room.find(FIND_SOURCES)
+        }
+      )
+    }).data;
+  }
+};
+function getSpawnsInRoom(r) {
+  const room = _.isString(r) ? Game.rooms[r] : r;
+  if (!room) {
+    return [];
+  }
+  return Object.values(Game.spawns).filter((s) => s.pos.roomName === room.name);
+}
+function getSitesInRoom(r) {
+  const room = _.isString(r) ? Game.rooms[r] : r;
+  if (!room) {
+    return [];
+  }
+  return Object.values(Game.constructionSites).filter((s) => s.pos.roomName === room.name);
+}
+function getSpawnsOrderdByRange(src, maxRooms) {
+  const pos = "pos" in src ? src.pos : src;
+  return _(Object.values(Game.spawns)).map((spawn) => {
+    return {
+      spawn,
+      distance: Game.map.getRoomLinearDistance(pos.roomName, spawn.room.name)
+    };
+  }).filter((s) => s.spawn.room.name === "sim" || s.distance <= (maxRooms || Infinity)).sort(({ spawn: s1, distance: d1 }, { spawn: s2, distance: d2 }) => {
+    const df = d1 - d2;
+    if (df !== 0) {
+      return df;
+    }
+    return pos.getRangeTo(s1) - pos.getRangeTo(s2);
+  }).map((p) => p.spawn);
+}
+function isCompound(resource) {
+  return !!(resource === RESOURCE_GHODIUM || resource.length >= 2 && /^[A-Z]/.exec(resource));
+}
+function getLabs(room) {
+  const lab = findMyStructures(room).lab;
+  return _(lab).map((lab2) => {
+    return Object.assign(lab2, {
+      memory: room.memory.labs?.[lab2.id]
+    });
+  });
+}
+function getTerminals() {
+  return _(Object.values(Game.rooms)).map(({ terminal }) => {
+    if (terminal) {
+      return Object.assign(terminal, {
+        memory: (Memory.terminals = Memory.terminals || {})[terminal.id] = Memory.terminals[terminal.id] || {}
+      });
+    } else {
+      return void 0;
+    }
+  }).compact().run();
+}
+var indent = -1;
+function logUsage(title, func, threthold = 0.3) {
+  if (indent > 10) {
+    indent = -1;
+  }
+  indent++;
+  const start = Game.cpu.getUsed();
+  const value = func();
+  const used = _.floor(Game.cpu.getUsed() - start, 2);
+  if (used >= threthold) {
+    console.log(`${" ".repeat(indent * 2)}${used} ${title}`);
+  }
+  indent = Math.max(indent - 1, 0);
+  return value;
+}
+function isHighway(room) {
+  const parsed = /^[WE]([0-9]+)[NS]([0-9]+)$/.exec(room.name);
+  return parsed && (Number(parsed[1]) % 10 === 0 || Number(parsed[2]) % 10 === 0);
+}
+function readonly(a) {
+  return a;
+}
+function getDecayAmount(s) {
+  switch (s.structureType) {
+    case STRUCTURE_RAMPART:
+      return RAMPART_DECAY_AMOUNT;
+    case STRUCTURE_CONTAINER:
+      return CONTAINER_DECAY;
+    case STRUCTURE_ROAD:
+      switch (s.room.getTerrain().get(s.pos.x, s.pos.y)) {
+        case TERRAIN_MASK_SWAMP:
+          return ROAD_DECAY_AMOUNT_SWAMP;
+        case TERRAIN_MASK_WALL:
+          return ROAD_DECAY_AMOUNT_WALL;
+        default:
+          return ROAD_DECAY_AMOUNT;
+      }
+    default:
+      return 0;
+  }
+}
+function getRoadUsage(room, pos) {
+  const index = typeof pos === "number" ? pos : pos.y * ROOM_SIZE + pos.x;
+  const value = room.memory.roadMap[index];
+  return value === void 0 ? -10 : value;
+}
+
 // src/utils/array.ts
 function complexOrder(arr, evaluation) {
   return _(
@@ -330,7 +568,7 @@ function pickUpAll(creep, resourceType = RESOURCE_ENERGY) {
 function withdrawBy(creep, roles, type = RESOURCE_ENERGY) {
   return creep.pos.findInRange(FIND_MY_CREEPS, 1, {
     filter: (c) => {
-      return roles.includes(c.memory.role) || creep.memory.role === c.memory.role && creep.store.getUsedCapacity(type) > c.store.getUsedCapacity(type) && creep.store.getFreeCapacity(type) < c.store.getUsedCapacity(type);
+      return roles.includes(c.memory.role) || creep.memory.role === c.memory.role && creep.store.getUsedCapacity(type) > c.store.getUsedCapacity(type) && creep.store.getFreeCapacity(type) > c.store.getUsedCapacity(type);
     }
   }).map((t) => t.transfer(creep, type));
 }
@@ -398,11 +636,6 @@ var DEFAULT_CREEP_RANGE = {
   upgrader: 1,
   upgradeHauler: 1
 };
-function getRepairPower(creep) {
-  return _(creep.body).filter((b) => b.type === WORK).map((b) => {
-    return REPAIR_POWER * (b.boost && REVERSE_BOOSTS.repair[b.boost] || 1);
-  }).sum();
-}
 var REVERSE_BOOSTS = {
   harvest: {
     [RESOURCE_UTRIUM_OXIDE]: BOOSTS.work[RESOURCE_UTRIUM_OXIDE].harvest,
@@ -420,272 +653,6 @@ var REVERSE_BOOSTS = {
     [RESOURCE_CATALYZED_LEMERGIUM_ACID]: BOOSTS.work[RESOURCE_CATALYZED_LEMERGIUM_ACID].repair
   }
 };
-
-// src/utils/common.ts
-function ObjectKeys(o) {
-  return Object.keys(o || {});
-}
-function ObjectEntries(o) {
-  return Object.entries(o);
-}
-var allResouces = {};
-function getRoomResouces(room) {
-  allResouces = allResouces || {};
-  let roomResouces = allResouces[room.name];
-  if (roomResouces && roomResouces.timestamp === Game.time) {
-    return roomResouces;
-  }
-  roomResouces = allResouces[room.name] = {
-    timestamp: Game.time
-  };
-  const { factory } = findMyStructures(room);
-  for (const storage of _.compact([room.storage, room.terminal, factory, ...getLabs(room).run(), ...getCreepsInRoom(room).labCarrier || []])) {
-    for (const resource of RESOURCES_ALL) {
-      roomResouces[resource] = (roomResouces[resource] || 0) + (storage.store.getUsedCapacity(resource) ?? 0);
-    }
-  }
-  return roomResouces;
-}
-
-// src/constants.ts
-var STORAGE_ENERGY_RESERVE = 5e4;
-var COMMODITY_INGREDIENTS = _(ObjectEntries(COMMODITIES)).map(([key, value]) => {
-  return [key, ...ObjectKeys(value.components)];
-}).flatten().uniq();
-var TRANSFER_THRESHOLD = 1e3;
-var LAB_STRATEGY = {
-  builder: RESOURCE_CATALYZED_LEMERGIUM_ACID,
-  mineralHarvester: RESOURCE_CATALYZED_UTRIUM_ALKALIDE,
-  upgrader: RESOURCE_CATALYZED_GHODIUM_ACID
-};
-var REVERSE_REACTIONS = {
-  GH: ["G", "H"],
-  GO: ["G", "O"],
-  GH2O: ["GH", "OH"],
-  XGH2O: ["GH2O", "X"],
-  XGHO2: ["GHO2", "X"],
-  GHO2: ["GO", "OH"],
-  KH: ["H", "K"],
-  LH: ["H", "L"],
-  OH: ["H", "O"],
-  UH: ["H", "U"],
-  ZH: ["H", "Z"],
-  KO: ["K", "O"],
-  ZK: ["K", "Z"],
-  KH2O: ["KH", "OH"],
-  XKH2O: ["KH2O", "X"],
-  XKHO2: ["KHO2", "X"],
-  KHO2: ["KO", "OH"],
-  LO: ["L", "O"],
-  UL: ["L", "U"],
-  LH2O: ["LH", "OH"],
-  XLH2O: ["LH2O", "X"],
-  XLHO2: ["LHO2", "X"],
-  LHO2: ["LO", "OH"],
-  UO: ["O", "U"],
-  ZO: ["O", "Z"],
-  UH2O: ["UH", "OH"],
-  UHO2: ["UO", "OH"],
-  ZH2O: ["ZH", "OH"],
-  ZHO2: ["ZO", "OH"],
-  XUH2O: ["UH2O", "X"],
-  XUHO2: ["UHO2", "X"],
-  G: ["UL", "ZK"],
-  XZH2O: ["X", "ZH2O"],
-  XZHO2: ["X", "ZHO2"],
-  H: void 0,
-  K: void 0,
-  L: void 0,
-  O: void 0,
-  U: void 0,
-  X: void 0,
-  Z: void 0
-};
-var ALL_REACTIONS = _(ObjectKeys(REVERSE_REACTIONS)).sortBy((r) => r === "G" ? 0 : r.length);
-var ROAD_DECAY_AMOUNT_SWAMP = 500;
-var ROAD_DECAY_AMOUNT_WALL = 15e3;
-var ROOM_SIZE = 50;
-var ANALYSIS_UNIT = 500;
-
-// src/utils/index.ts
-function getCapacityRate(s, type = RESOURCE_ENERGY) {
-  if ("store" in s) {
-    return s.store.getUsedCapacity(type) / s.store.getCapacity(type);
-  } else {
-    return Infinity;
-  }
-}
-var findMyStructures = (room) => {
-  if (!room.memory.find) {
-    room.memory.find = {};
-  }
-  if (room.memory.find?.[FIND_STRUCTURES]?.time === Game.time) {
-    return room.memory.find[FIND_STRUCTURES].data;
-  } else {
-    return (room.memory.find[FIND_STRUCTURES] = {
-      time: Game.time,
-      data: room.find(FIND_STRUCTURES).reduce(
-        (structures2, s) => {
-          structures2.all.push(s);
-          switch (s.structureType) {
-            case STRUCTURE_CONTROLLER:
-              structures2.controller = s;
-              break;
-            case STRUCTURE_POWER_SPAWN:
-              structures2.powerSpawn = s;
-              break;
-            case STRUCTURE_STORAGE:
-              structures2.storage = s;
-              break;
-            case STRUCTURE_OBSERVER:
-              structures2.observer = s;
-              break;
-            case STRUCTURE_EXTRACTOR:
-              structures2.extractor = s;
-              break;
-            case STRUCTURE_TERMINAL:
-              structures2.terminal = s;
-              break;
-            case STRUCTURE_NUKER:
-              structures2.nuker = s;
-              break;
-            case STRUCTURE_FACTORY:
-              structures2.factory = s;
-              break;
-            default:
-              if (!("my" in s) || s.my) {
-                structures2[s.structureType].push(s);
-              }
-              break;
-          }
-          return structures2;
-        },
-        {
-          all: [],
-          constructedWall: [],
-          container: [],
-          controller: room.controller,
-          extension: [],
-          extractor: void 0,
-          factory: void 0,
-          invaderCore: [],
-          keeperLair: [],
-          lab: [],
-          link: [],
-          nuker: void 0,
-          observer: void 0,
-          portal: [],
-          powerBank: [],
-          powerSpawn: void 0,
-          rampart: [],
-          road: [],
-          spawn: [],
-          storage: room.storage,
-          terminal: room.terminal,
-          tower: [],
-          source: room.find(FIND_SOURCES)
-        }
-      )
-    }).data;
-  }
-};
-function getSpawnsInRoom(r) {
-  const room = _.isString(r) ? Game.rooms[r] : r;
-  if (!room) {
-    return [];
-  }
-  return Object.values(Game.spawns).filter((s) => s.pos.roomName === room.name);
-}
-function getSitesInRoom(r) {
-  const room = _.isString(r) ? Game.rooms[r] : r;
-  if (!room) {
-    return [];
-  }
-  return Object.values(Game.constructionSites).filter((s) => s.pos.roomName === room.name);
-}
-function getSpawnsOrderdByRange(src, maxRooms) {
-  const pos = "pos" in src ? src.pos : src;
-  return _(Object.values(Game.spawns)).map((spawn) => {
-    return {
-      spawn,
-      distance: Game.map.getRoomLinearDistance(pos.roomName, spawn.room.name)
-    };
-  }).filter((s) => s.spawn.room.name === "sim" || s.distance <= (maxRooms || Infinity)).sort(({ spawn: s1, distance: d1 }, { spawn: s2, distance: d2 }) => {
-    const df = d1 - d2;
-    if (df !== 0) {
-      return df;
-    }
-    return pos.getRangeTo(s1) - pos.getRangeTo(s2);
-  }).map((p) => p.spawn);
-}
-function isCompound(resource) {
-  return !!(resource === RESOURCE_GHODIUM || resource.length >= 2 && /^[A-Z]/.exec(resource));
-}
-function getLabs(room) {
-  const lab = findMyStructures(room).lab;
-  return _(lab).map((lab2) => {
-    return Object.assign(lab2, {
-      memory: room.memory.labs?.[lab2.id]
-    });
-  });
-}
-function getTerminals() {
-  return _(Object.values(Game.rooms)).map(({ terminal }) => {
-    if (terminal) {
-      return Object.assign(terminal, {
-        memory: (Memory.terminals = Memory.terminals || {})[terminal.id] = Memory.terminals[terminal.id] || {}
-      });
-    } else {
-      return void 0;
-    }
-  }).compact().run();
-}
-var indent = -1;
-function logUsage(title, func, threthold = 0.3) {
-  if (indent > 10) {
-    indent = -1;
-  }
-  indent++;
-  const start = Game.cpu.getUsed();
-  const value = func();
-  const used = _.floor(Game.cpu.getUsed() - start, 2);
-  if (used >= threthold) {
-    console.log(`${" ".repeat(indent * 2)}${used} ${title}`);
-  }
-  indent = Math.max(indent - 1, 0);
-  return value;
-}
-function isHighway(room) {
-  const parsed = /^[WE]([0-9]+)[NS]([0-9]+)$/.exec(room.name);
-  return parsed && (Number(parsed[1]) % 10 === 0 || Number(parsed[2]) % 10 === 0);
-}
-function readonly(a) {
-  return a;
-}
-function getDecayAmount(s) {
-  switch (s.structureType) {
-    case STRUCTURE_RAMPART:
-      return RAMPART_DECAY_AMOUNT;
-    case STRUCTURE_CONTAINER:
-      return CONTAINER_DECAY;
-    case STRUCTURE_ROAD:
-      switch (s.room.getTerrain().get(s.pos.x, s.pos.y)) {
-        case TERRAIN_MASK_SWAMP:
-          return ROAD_DECAY_AMOUNT_SWAMP;
-        case TERRAIN_MASK_WALL:
-          return ROAD_DECAY_AMOUNT_WALL;
-        default:
-          return ROAD_DECAY_AMOUNT;
-      }
-    default:
-      return 0;
-  }
-}
-function getRoadUsage(room, pos) {
-  const index = typeof pos === "number" ? pos : pos.y * ROOM_SIZE + pos.x;
-  const value = room.memory.roadMap[index];
-  return value === void 0 ? -10 : value;
-}
 
 // src/flags/brown.ts
 function behavior(flag) {
@@ -742,6 +709,143 @@ function behavior3(flag) {
   flag.remove();
 }
 
+// src/room/source.ts
+function behaviors(source) {
+  manageHarvester(source);
+  manageHauler(source);
+}
+var HARVESTER_FIXED_BODY = [WORK, MOVE, CARRY, WORK, WORK, WORK, WORK, WORK, MOVE, MOVE, MOVE, MOVE, MOVE, MOVE];
+function getBodies(cost) {
+  let total = 0;
+  return HARVESTER_FIXED_BODY.filter((b) => {
+    total += BODYPART_COST[b];
+    return total <= cost;
+  });
+}
+function manageHarvester(source) {
+  const room = source.room;
+  const { harvester: allHarvester = [] } = getCreepsInRoom(room);
+  const warkable = NEIGHBORS.filter(([dy, dx]) => {
+    const pos = source.room.getPositionAt(source.pos.x + dx, source.pos.y + dy);
+    if (pos === null) {
+      return false;
+    }
+    return pos.lookFor(LOOK_TERRAIN).every((t) => t !== "wall") && pos.lookFor(LOOK_STRUCTURES).every((s) => OBSTACLE_OBJECT_TYPES.every((o) => o !== s.structureType));
+  });
+  const harvester = allHarvester.filter((h) => {
+    return h.memory.harvestTargetId === source.id && (h.ticksToLive ?? Infinity) > HARVESTER_FIXED_BODY.length * CREEP_SPAWN_TIME + 25;
+  });
+  if (harvester.length >= warkable.length || _.sum(harvester, (h) => h.getActiveBodyparts(WORK)) >= SOURCE_ENERGY_CAPACITY / ENERGY_REGEN_TIME / HARVEST_POWER) {
+    return OK;
+  }
+  const spawn = findSpawn(source);
+  if (!spawn) {
+    return ERR_NOT_ENOUGH_RESOURCES;
+  }
+  const spawnRoom = spawn.room;
+  const bodies = getBodies(allHarvester.length === 0 ? Math.max(spawnRoom.energyAvailable, SPAWN_ENERGY_CAPACITY) : spawnRoom.energyCapacityAvailable);
+  const actualCost = _.sum(bodies, (b) => BODYPART_COST[b]);
+  if (spawnRoom.energyAvailable < actualCost) {
+    return ERR_NOT_ENOUGH_ENERGY;
+  }
+  const name = `H_${room.name}_${Game.time}`;
+  const spawned = spawn.spawnCreep(bodies, name, {
+    memory: {
+      role: "harvester",
+      baseRoom: room.name,
+      harvestTargetId: source.id
+    }
+  });
+  if (spawned !== OK) {
+    console.log(`spawn ${spawn.name}:${RETURN_CODE_DECODER[spawned]}: ${JSON.stringify(bodies)}`);
+  }
+  return spawned;
+}
+function findSpawn(source) {
+  const spawns = getSpawnsInRoom(source.room);
+  if (spawns.length > 0) {
+    return spawns.find((s) => !s.spawning);
+  }
+  return logUsage(
+    "find spawn",
+    () => _(Object.values(Game.spawns)).filter((s) => !s.spawning && s.room.energyAvailable === s.room.energyCapacityAvailable).map((spawn) => {
+      return {
+        spawn,
+        cost: PathFinder.search(source.pos, spawn.pos).cost
+      };
+    }).min((v) => v.cost).spawn
+  );
+}
+function manageHauler(source) {
+  const { harvester: allHarvester = [], hauler: allHauler = [] } = getCreepsInRoom(source.room);
+  const harvester = allHarvester.filter((h) => {
+    return h.memory.harvestTargetId === source.id && (h.ticksToLive ?? Infinity) > HARVESTER_FIXED_BODY.length * CREEP_SPAWN_TIME + 25;
+  });
+  if (harvester.length === 0) {
+    return ERR_NOT_ENOUGH_RESOURCES;
+  }
+  const dist = getMainSpawn(source.room)?.pos.getRangeTo(source) || 25;
+  const requestCapacity = Math.floor(dist * 2 * 10 * 1.5);
+  const requestBodies = getRequestHaulerBody(requestCapacity);
+  const hauler = allHauler.filter((h) => {
+    return h.memory.sourceId === source.id && (h.ticksToLive || Infinity) > requestBodies.length * CREEP_SPAWN_TIME + 25;
+  });
+  if (hauler.length) {
+    return OK;
+  }
+  const { container = [] } = findMyStructures(source.room);
+  const filled = source.pos.findInRange(container, 1, {
+    filter: (s) => s.store.energy / s.store.getCapacity(RESOURCE_ENERGY) > 0.5
+  });
+  if (filled.length === 0) {
+    return OK;
+  }
+  const spawn = findSpawn(source);
+  if (!spawn) {
+    return ERR_NOT_ENOUGH_RESOURCES;
+  }
+  let totalCost = 0;
+  const actualBody = requestBodies.filter((b) => {
+    return (totalCost += BODYPART_COST[b]) <= spawn.room.energyCapacityAvailable;
+  });
+  if (actualBody.at(-1) === CARRY) {
+    actualBody.pop();
+  }
+  const name = `Ha_${source.room.name}_${Game.time}`;
+  const spawned = spawn.spawnCreep(actualBody, name, {
+    memory: {
+      role: "hauler",
+      mode: "G",
+      baseRoom: source.room.name,
+      sourceId: source.id,
+      targetId: filled.at(0)?.id
+    }
+  });
+  if (spawned !== OK) {
+    console.log(`spawn ${spawn.name}:${RETURN_CODE_DECODER[spawned]}: ${JSON.stringify(actualBody)}`);
+  }
+  return spawned;
+}
+function getRequestHaulerBody(requestCapacity) {
+  const bodies = [WORK];
+  let total = 0;
+  while (total <= requestCapacity) {
+    bodies.push(MOVE, CARRY);
+    total += CARRY_CAPACITY;
+  }
+  return bodies.slice(0, 50);
+}
+var NEIGHBORS = [
+  [-1, -1],
+  [-1, 0],
+  [-1, 1],
+  [0, -1],
+  [0, 1],
+  [1, -1],
+  [1, 0],
+  [1, 1]
+];
+
 // src/flags/red.ts
 function behavior4(flag) {
   if (flag.color !== COLOR_RED) {
@@ -778,8 +882,12 @@ function behavior4(flag) {
       console.log("spawn not found");
     }
   }
-  if (flag.room?.controller?.my && flag.pos.createConstructionSite(STRUCTURE_SPAWN) === OK) {
-    flag.remove();
+  if (flag.room?.controller?.my) {
+    if (flag.pos.createConstructionSite(STRUCTURE_SPAWN) === OK) {
+      flag.remove();
+    }
+  } else {
+    flag.room?.find(FIND_SOURCES_ACTIVE).forEach(behaviors);
   }
 }
 
@@ -804,6 +912,7 @@ var behavior6 = (creep) => {
   const moveMeTo = (target, opt) => {
     customMove(creep, target, {
       ignoreCreeps: true,
+      maxRooms: 1,
       ...opt
     });
   };
@@ -1033,7 +1142,7 @@ var behavior7 = (creep) => {
       color: toColor(creep)
     });
     return customMove(creep, target, {
-      maxRooms: 0,
+      maxRooms: 1,
       ...opt
     });
   };
@@ -1264,6 +1373,9 @@ function isBoosted(creep) {
   return creep.body.filter((b) => b.type === WORK).every((b) => b.boost !== void 0);
 }
 function boost(creep) {
+  if (creep.ticksToLive || Infinity < CREEP_LIFE_TIME * 2 / 3) {
+    return null;
+  }
   const moveMeTo = (target, opt) => customMove(creep, target, {
     ...opt
   });
@@ -1302,7 +1414,7 @@ function findBuildTarget(creep) {
   const room = Game.rooms[creep.memory.baseRoom];
   const center = room.storage || getMainSpawn(room) || room.getPositionAt(25, 25);
   return _(getSitesInRoom(Game.rooms[creep.memory.baseRoom])).sortBy((s) => {
-    return s.pos.getRangeTo(center) * (100 - s.progress / s.progressTotal * 100);
+    return s.pos.getRangeTo(center) * (s.progressTotal - s.progress);
   }).first()?.id;
 }
 var WALL_ROAD_DECAY = 15e3;
@@ -1319,10 +1431,10 @@ function findRepairTarget(creep) {
       if (dismantleFlags.length) {
         return false;
       }
-      if (s.structureType === STRUCTURE_ROAD && terrain.get(s.pos.x, s.pos.y) !== TERRAIN_MASK_WALL && getRoadUsage(s.room, s.pos) < 0) {
+      if (s.structureType === STRUCTURE_ROAD) {
         return false;
       }
-      return s.hits < Math.min(s.hitsMax, 3e6) - getRepairPower(creep);
+      return s.hits < Math.min(s.hitsMax, 3e5);
     })
   ).sortBy((s) => s.hits * ROAD_DECAY_TIME + ("ticksToDecay" in s ? s.ticksToDecay || 0 : ROAD_DECAY_TIME)).first()?.id;
 }
@@ -1730,7 +1842,7 @@ var behavior12 = (creep) => {
     case ERR_NOT_IN_RANGE:
       moveMeTo(source, {
         range: 1,
-        maxRooms: 0
+        maxRooms: 1
       });
       break;
     // 来ないはずのやつ
@@ -1810,7 +1922,7 @@ var behavior13 = (creep) => {
       color: toColor(creep)
     });
     return customMove(creep, target, {
-      maxRooms: 0,
+      maxRooms: 1,
       ...opt
     });
   };
@@ -1909,6 +2021,232 @@ var behavior13 = (creep) => {
 var hauler_default = behavior13;
 function isTarget2(c) {
   return "role" in c.memory && c.memory.role === "hauler";
+}
+
+// src/structures/terminal.ts
+function behaviors2(t) {
+  logUsage(`terminal:${t.room.name}`, () => {
+    if (!isTerminal(t)) {
+      return console.log(`${t.id} is not terminal`);
+    }
+    const memory = (Memory.terminals = Memory.terminals || {})[t.id] = Memory.terminals[t.id] || {};
+    if (memory.cache) {
+      t.room.visual.text(memory.cache.toLocaleString(), t.pos.x, t.pos.y, { font: 0.25, color: "#ffff00" });
+    }
+    if (t.cooldown > 0) {
+      return ERR_BUSY;
+    }
+    const me = assignTerminalMemory(t);
+    const terminals = getTerminals();
+    if (sharing(me, terminals) === OK) {
+      return OK;
+    }
+    if (Game.cpu.bucket < 5e3) {
+      return OK;
+    }
+    updateCache(me);
+    if (monitorMarket(me) === OK) {
+      return OK;
+    }
+  });
+}
+function isTerminal(s) {
+  return s.structureType === STRUCTURE_TERMINAL;
+}
+function getRoomResource(room, r) {
+  const labs = getLabs(room);
+  const { labCarrier = [], mineralHarvester = [] } = getCreepsInRoom(room);
+  const { storage, terminal, factory } = findMyStructures(room);
+  return _([storage, terminal, factory, ...labs.value(), ...labCarrier, ...mineralHarvester]).compact().sum((s) => s.store[r]);
+}
+var priceCache = {};
+function getAveragePrice(resourceType) {
+  const cached = priceCache[resourceType];
+  const currentDate = getHistoryDate();
+  if (cached?.date === currentDate) {
+    return cached.price;
+  }
+  const history = Game.market.getHistory(resourceType);
+  const volume = _.sum(history, (h) => h.volume);
+  const price = volume > 0 ? _.sum(history, (h) => h.avgPrice * h.volume) / volume : void 0;
+  priceCache[resourceType] = { date: currentDate, price };
+  return price;
+}
+function getEnergyCostPerUnit(order, roomName) {
+  if (!order.roomName) {
+    return 0;
+  }
+  const energyPrice = getAveragePrice(RESOURCE_ENERGY) || 0;
+  return Game.market.calcTransactionCost(TRANSFER_THRESHOLD, roomName, order.roomName) / TRANSFER_THRESHOLD * energyPrice;
+}
+var BUY_TARGET = [RESOURCE_CATALYST, RESOURCE_HYDROGEN, RESOURCE_OXYGEN, RESOURCE_LEMERGIUM, RESOURCE_UTRIUM, RESOURCE_KEANIUM, RESOURCE_ZYNTHIUM];
+var SELL_TARGETS = [
+  ...BUY_TARGET,
+  RESOURCE_CATALYST,
+  // xxx_bar
+  RESOURCE_LEMERGIUM_BAR,
+  RESOURCE_UTRIUM_BAR,
+  RESOURCE_KEANIUM_BAR,
+  RESOURCE_ZYNTHIUM_BAR,
+  // factory生産物
+  ...Object.entries(COMMODITIES).filter(([_2, c]) => {
+    return "level" in c;
+  }).map(([key]) => {
+    return key;
+  })
+];
+function assignTerminalMemory(terminal) {
+  if (!Memory.terminals) {
+    Memory.terminals = {};
+  }
+  if (!Memory.terminals[terminal.id]) {
+    Memory.terminals[terminal.id] = {};
+  }
+  return Object.assign(terminal, {
+    memory: Memory.terminals[terminal.id]
+  });
+}
+function sharing(t, terminals) {
+  const fullfilledResource = RESOURCES_ALL.find((r) => {
+    return r !== RESOURCE_ENERGY && t.store[r] > getTerminalTarget(t.room, r);
+  })?.[0];
+  if (!fullfilledResource) {
+    return ERR_NOT_ENOUGH_RESOURCES;
+  }
+  const shortageTerminal = terminals.find((t2) => t2.store[fullfilledResource] < TRANSFER_THRESHOLD);
+  if (!shortageTerminal) {
+    return ERR_NOT_FOUND;
+  }
+  return t.send(fullfilledResource, TRANSFER_THRESHOLD / 2, shortageTerminal.room.name);
+}
+function updateCache(terminal) {
+  const memory = terminal.memory;
+  if (memory.reserved) {
+    const allOrderHistory = [...Game.market.outgoingTransactions, ...Game.market.incomingTransactions];
+    if (memory.reserved.type === ORDER_SELL) {
+      const executed = allOrderHistory.find((t) => {
+        return t.time === memory.reserved?.time && t.order?.id === memory.reserved.orderId && t.from === terminal.room.name;
+      });
+      if (executed) {
+        memory.cache = (memory.cache || 0) + executed.amount * (executed.order?.price || 0);
+      }
+    } else {
+      const executed = allOrderHistory.find((t) => {
+        return t.time === memory.reserved?.time && t.order?.id === memory.reserved.orderId && t.to === terminal.room.name;
+      });
+      if (executed) {
+        memory.cache = (memory.cache || 0) - executed.amount * (executed.order?.price || 0);
+      }
+    }
+    memory.lastReserve = memory.reserved;
+    memory.reserved = void 0;
+  }
+}
+function monitorMarket(terminal) {
+  const memory = terminal.memory;
+  if (memory.cache) {
+    const shortage = BUY_TARGET.find((t) => {
+      return getRoomResource(terminal.room, t) < TRANSFER_THRESHOLD;
+    });
+    if (!shortage) {
+      return OK;
+    }
+    const avgPrice = getAveragePrice(shortage);
+    if (avgPrice === void 0) {
+      return ERR_NOT_FOUND;
+    }
+    const buyFactor = getFactor(terminal, shortage, ORDER_BUY);
+    const sellOrderToBuy = _(
+      Game.market.getAllOrders({
+        resourceType: shortage,
+        type: ORDER_SELL
+      })
+    ).filter((o) => o.remainingAmount > 0).map((o) => ({ order: o, effectivePrice: o.price + getEnergyCostPerUnit(o, terminal.room.name) })).filter((o) => o.effectivePrice <= avgPrice * buyFactor).sortBy((o) => o.effectivePrice).first()?.order;
+    if (!sellOrderToBuy) {
+      console.log(`terminal:${terminal.room.name} ${shortage}\u306E\u624B\u9803\u306A\u58F2\u308A\u6CE8\u6587\u306A\u3057(\u76F8\u5834:${_.round(avgPrice, 3)} * ${buyFactor})`);
+      setFactor(terminal, shortage, Math.round(buyFactor * 1.1 * 100) / 100, ORDER_BUY);
+      return ERR_NOT_FOUND;
+    }
+    if (memory.cache < sellOrderToBuy.price) {
+      memory.cache = void 0;
+      return ERR_NOT_ENOUGH_RESOURCES;
+    }
+    const dealResult = Game.market.deal(
+      sellOrderToBuy.id,
+      Math.min(TRANSFER_THRESHOLD, Math.floor((memory.cache || 0) / sellOrderToBuy.price), sellOrderToBuy.remainingAmount),
+      terminal.room.name
+    );
+    if (dealResult === OK) {
+      setFactor(terminal, shortage, Math.round(Math.max(1, buyFactor * 0.5) * 100) / 100, ORDER_BUY);
+      memory.reserved = {
+        orderId: sellOrderToBuy.id,
+        type: ORDER_BUY,
+        time: Game.time
+      };
+    }
+    return dealResult;
+  } else {
+    const target = _(SELL_TARGETS).filter((t) => terminal.store[t] >= TRANSFER_THRESHOLD * 2).sortBy((t) => {
+      return -(getRoomResource(terminal.room, t) || 0);
+    }).first();
+    if (!target) {
+      return ERR_NOT_ENOUGH_RESOURCES;
+    }
+    const avgPrice = getAveragePrice(target);
+    if (avgPrice === void 0) {
+      return ERR_NOT_FOUND;
+    }
+    const sellFactor = getFactor(terminal, target, ORDER_SELL);
+    const buyOrderToSell = _(
+      Game.market.getAllOrders({
+        type: ORDER_BUY,
+        resourceType: target
+      })
+    ).filter((o) => {
+      return o.remainingAmount > 0;
+    }).map((o) => ({ order: o, effectivePrice: o.price - getEnergyCostPerUnit(o, terminal.room.name) })).filter((o) => o.effectivePrice >= avgPrice * sellFactor).sortBy((o) => {
+      return -o.effectivePrice;
+    }).first()?.order;
+    if (!buyOrderToSell) {
+      console.log(`terminal:${terminal.room.name} ${target}\u306E\u624B\u9803\u306A\u8CB7\u3044\u6CE8\u6587\u306A\u3057(\u76F8\u5834:${_.round(avgPrice, 3)} * ${sellFactor})`);
+      setFactor(terminal, target, Math.round(sellFactor * 0.9 * 100) / 100, ORDER_SELL);
+      return ERR_NOT_FOUND;
+    }
+    const dealResult = Game.market.deal(buyOrderToSell.id, Math.min(TRANSFER_THRESHOLD, buyOrderToSell.remainingAmount), terminal.room.name);
+    if (dealResult === OK) {
+      setFactor(terminal, target, Math.round(Math.min(1, sellFactor * 2) * 100) / 100, ORDER_SELL);
+      memory.reserved = {
+        time: Game.time,
+        type: ORDER_SELL,
+        orderId: buyOrderToSell.id
+      };
+    }
+    return dealResult;
+  }
+}
+function getHistoryDate() {
+  const d = /* @__PURE__ */ new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+function getTerminalTarget(room, type) {
+  const roomMineral = room.find(FIND_MINERALS).at(0);
+  return type === RESOURCE_ENERGY || roomMineral?.mineralType === type ? TRANSFER_THRESHOLD * 10 : TRANSFER_THRESHOLD * 2;
+}
+function getFactor(t, r, type) {
+  return t.memory.factors?.[r]?.[type] || 1;
+}
+function setFactor(t, r, newFactor, type) {
+  if (!t.memory.factors) {
+    t.memory.factors = {};
+  }
+  if (!t.memory.factors[r]) {
+    t.memory.factors[r] = {};
+  }
+  t.memory.factors[r][type] = newFactor;
+  return t.memory.factors;
 }
 
 // src/roles/labCarrier.ts
@@ -2059,10 +2397,6 @@ var behavior14 = (creep) => {
   }
 };
 var labCarrier_default = behavior14;
-function getTerminalTarget(room, type) {
-  const roomMineral = room.find(FIND_MINERALS).at(0);
-  return type === RESOURCE_ENERGY || roomMineral?.mineralType === type ? TRANSFER_THRESHOLD * 10 : TRANSFER_THRESHOLD * 2;
-}
 function isTarget3(creep) {
   return creep.memory.role === "labCarrier";
 }
@@ -2113,7 +2447,8 @@ function getLabState(room) {
     }
   );
 }
-function checkMode({ room }, { completed, requesting, wrong }) {
+function checkMode(creep, { completed, requesting, wrong }) {
+  const room = creep.room;
   const { terminal, storage } = room;
   const request = _(requesting).map((lab) => {
     const type = lab.memory.expectedType;
@@ -2126,7 +2461,9 @@ function checkMode({ room }, { completed, requesting, wrong }) {
       mode: "LW",
       mineralType: lab.mineralType,
       storeId: lab.id,
-      transferId: ((lab.mineralType && terminal?.store[lab.mineralType] || 0) <= TRANSFER_THRESHOLD * 2 ? terminal : storage)?.id
+      transferId: creep.pos.findClosestByRange(
+        _.compact([creep.room.storage, creep.room.terminal]).filter((s) => s.store.getFreeCapacity() >= creep.store.getCapacity())
+      )?.id
     };
   } else if (completed.length) {
     const lab = completed.at(0);
@@ -2352,7 +2689,7 @@ var behavior16 = (creep) => {
       color: toColor(creep)
     });
     return customMove(creep, target, {
-      maxRooms: 0,
+      maxRooms: 1,
       ...opt
     });
   };
@@ -2464,7 +2801,7 @@ var behavior17 = (creep) => {
   if (!controller) {
     return creep.suicide();
   }
-  if (boost3(creep) !== OK) {
+  if ((creep.ticksToLive || Infinity) > CREEP_LIFE_TIME * 2 / 3 && boost3(creep) !== OK) {
     return;
   }
   if (creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0) {
@@ -2474,7 +2811,7 @@ var behavior17 = (creep) => {
   }
   const { source } = findMyStructures(creep.room);
   const mainSpawn = getMainSpawn(creep.room);
-  if (controller.sign?.username !== "Nekane" || controller.sign?.text !== SIGN) {
+  if (controller.sign?.username !== MY_NAME || controller.sign?.text !== SIGN) {
     const signed = creep.signController(controller, SIGN);
     if (signed === ERR_NOT_IN_RANGE) {
       moveMeTo(controller);
@@ -2636,7 +2973,7 @@ function findStore(u) {
 }
 
 // src/roles/index.ts
-var behaviors = {
+var behaviors3 = {
   builder: builder_default,
   carrier: carrier_default,
   claimer: claimer_default,
@@ -2671,6 +3008,36 @@ function behavior18(links) {
     centerLink.transferEnergy(controllerLink, _.floor(Math.min(centerLink.store.energy, controllerLink.store.getFreeCapacity(RESOURCE_ENERGY)), -2));
   }
 }
+
+// src/utils/common.ts
+function ObjectKeys(o) {
+  return Object.keys(o || {});
+}
+function ObjectEntries(o) {
+  return Object.entries(o);
+}
+var allResouces = {};
+function getRoomResouces(room) {
+  allResouces = allResouces || {};
+  let roomResouces = allResouces[room.name];
+  if (roomResouces && roomResouces.timestamp === Game.time) {
+    return roomResouces;
+  }
+  roomResouces = allResouces[room.name] = {
+    timestamp: Game.time
+  };
+  const { factory } = findMyStructures(room);
+  for (const storage of _.compact([room.storage, room.terminal, factory, ...getLabs(room).run(), ...getCreepsInRoom(room).labCarrier || []])) {
+    for (const resource of RESOURCES_ALL) {
+      roomResouces[resource] = (roomResouces[resource] || 0) + (storage.store.getUsedCapacity(resource) ?? 0);
+    }
+  }
+  return roomResouces;
+}
+var COMMODITY_INGREDIENTS = _(ObjectEntries(COMMODITIES)).map(([key, value]) => {
+  return [key, ...ObjectKeys(value.components)];
+}).flatten().uniq();
+var ALL_REACTIONS = _(ObjectKeys(REVERSE_REACTIONS)).sortBy((r) => r === "G" ? 0 : r.length);
 
 // src/room/labManager.ts
 function behavior19(labs, mineral) {
@@ -2721,7 +3088,7 @@ function behavior19(labs, mineral) {
     if (lab.memory.expectedType) {
       lab.room.visual.text(lab.memory.expectedType, lab.pos.x, lab.pos.y, {
         color: "#ffff00",
-        font: 0.75,
+        font: 0.75 / (lab.memory.expectedType || "d").length,
         strokeWidth: 2
       });
     }
@@ -2740,13 +3107,34 @@ function behavior19(labs, mineral) {
   });
 }
 function checkMode2(room) {
-  const { builder = [], mineralHarvester = [] } = getCreepsInRoom(room);
+  const { builder = [], mineralHarvester = [], upgrader = [] } = getCreepsInRoom(room);
+  const sites = getSitesInRoom(room);
+  const strategy = [
+    { resource: RESOURCE_CATALYZED_UTRIUM_ALKALIDE, role: "mineralHarvester" },
+    { resource: RESOURCE_UTRIUM_ALKALIDE, role: "mineralHarvester" },
+    { resource: RESOURCE_UTRIUM_OXIDE, role: "mineralHarvester" },
+    { resource: RESOURCE_CATALYZED_LEMERGIUM_ACID, role: "builder" },
+    { resource: RESOURCE_LEMERGIUM_ACID, role: "builder" },
+    { resource: RESOURCE_LEMERGIUM_HYDRIDE, role: "builder" },
+    { resource: RESOURCE_CATALYZED_GHODIUM_ACID, role: "upgrader" },
+    { resource: RESOURCE_GHODIUM_ACID, role: "upgrader" },
+    { resource: RESOURCE_GHODIUM_HYDRIDE, role: "upgrader" }
+  ];
   if (!isBoosted2(mineralHarvester)) {
     return "mineralHarvester";
-  } else if (!isBoosted2(builder)) {
+  } else if (!isBoosted2(builder) && sites.length > 0) {
     return "builder";
-  } else {
+  } else if (!isBoosted2(upgrader)) {
     return "upgrader";
+  } else {
+    const allResources = getRoomResouces(room);
+    return strategy.find(({ resource }) => {
+      const [left, right] = REVERSE_REACTIONS[resource] || [];
+      if (!left || !right) {
+        return false;
+      }
+      return (allResources[resource] || 0 < TRANSFER_THRESHOLD) && (allResources[left] || 0) > TRANSFER_THRESHOLD / 10 && (allResources[right] || 0) > TRANSFER_THRESHOLD / 10;
+    })?.role || "upgrader";
   }
 }
 function isBoosted2(creeps) {
@@ -2774,7 +3162,7 @@ function generateStrategy(room, strategy) {
     return strategy.concat(right, left);
   }
   const labs = getLabs(room);
-  if (labs.size() <= 3 && last === RESOURCE_GHODIUM && (roomResouces[left] || 0) >= 1e3 && (roomResouces[right] || 0) < 1e3) {
+  if (labs.size() <= 3 && (roomResouces[left] || 0) >= 1e3 && (roomResouces[right] || 0) < 1e3) {
     return generateStrategy(room, strategy.concat(right));
   }
   return generateStrategy(room, generateStrategy(room, strategy.concat(right)).concat(left));
@@ -2791,147 +3179,21 @@ function getManagerBody(room) {
   }).filter((p) => p.costTotal <= room.energyAvailable).map((p) => p.parts);
 }
 
-// src/room/source.ts
-function behaviors2(source) {
-  manageHarvester(source);
-  manageHauler(source);
-}
-var HARVESTER_FIXED_BODY = [WORK, MOVE, CARRY, WORK, WORK, WORK, WORK, WORK, MOVE, MOVE, MOVE, MOVE, MOVE, MOVE];
-function getBodies(cost) {
-  let total = 0;
-  return HARVESTER_FIXED_BODY.filter((b) => {
-    total += BODYPART_COST[b];
-    return total <= cost;
-  });
-}
-function manageHarvester(source) {
-  const room = source.room;
-  const { harvester: allHarvester = [] } = getCreepsInRoom(room);
-  const warkable = NEIGHBORS.filter(([dy, dx]) => {
-    const pos = source.room.getPositionAt(source.pos.x + dx, source.pos.y + dy);
-    if (pos === null) {
-      return false;
-    }
-    return pos.lookFor(LOOK_TERRAIN).every((t) => t !== "wall") && pos.lookFor(LOOK_STRUCTURES).every((s) => OBSTACLE_OBJECT_TYPES.every((o) => o !== s.structureType));
-  });
-  const harvester = allHarvester.filter((h) => {
-    return h.memory.harvestTargetId === source.id && (h.ticksToLive ?? Infinity) > HARVESTER_FIXED_BODY.length * CREEP_SPAWN_TIME + 25;
-  });
-  if (harvester.length >= warkable.length || _.sum(harvester, (h) => h.getActiveBodyparts(WORK)) >= SOURCE_ENERGY_CAPACITY / ENERGY_REGEN_TIME / HARVEST_POWER) {
-    return OK;
-  }
-  const spawn = findSpawn(source);
-  if (!spawn) {
-    return ERR_NOT_ENOUGH_RESOURCES;
-  }
-  const spawnRoom = spawn.room;
-  const bodies = getBodies(allHarvester.length === 0 ? Math.max(spawnRoom.energyAvailable, SPAWN_ENERGY_CAPACITY) : spawnRoom.energyCapacityAvailable);
-  const actualCost = _.sum(bodies, (b) => BODYPART_COST[b]);
-  if (spawnRoom.energyAvailable < actualCost) {
-    return ERR_NOT_ENOUGH_ENERGY;
-  }
-  const name = `H_${room.name}_${Game.time}`;
-  const spawned = spawn.spawnCreep(bodies, name, {
-    memory: {
-      role: "harvester",
-      baseRoom: room.name,
-      harvestTargetId: source.id
-    }
-  });
-  if (spawned !== OK) {
-    console.log(`spawn ${spawn.name}:${RETURN_CODE_DECODER[spawned]}: ${JSON.stringify(bodies)}`);
-  }
-  return spawned;
-}
-function findSpawn(source) {
-  const spawns = getSpawnsInRoom(source.room);
-  if (spawns.length > 0) {
-    return spawns.find((s) => !s.spawning);
-  }
-  return logUsage(
-    "find spawn",
-    () => _(Object.values(Game.spawns)).filter((s) => !s.spawning && s.room.energyAvailable === s.room.energyCapacityAvailable).map((spawn) => {
-      return {
-        spawn,
-        cost: PathFinder.search(source.pos, spawn.pos).cost
-      };
-    }).min((v) => v.cost).spawn
-  );
-}
-function manageHauler(source) {
-  const { harvester: allHarvester = [], hauler: allHauler = [] } = getCreepsInRoom(source.room);
-  const harvester = allHarvester.filter((h) => {
-    return h.memory.harvestTargetId === source.id && (h.ticksToLive ?? Infinity) > HARVESTER_FIXED_BODY.length * CREEP_SPAWN_TIME + 25;
-  });
-  if (harvester.length === 0) {
-    return ERR_NOT_ENOUGH_RESOURCES;
-  }
-  const dist = getMainSpawn(source.room)?.pos.getRangeTo(source) || 25;
-  const requestCapacity = Math.floor(dist * 2 * 10 * 1.5);
-  const requestBodies = getRequestHaulerBody(requestCapacity);
-  const hauler = allHauler.filter((h) => {
-    return h.memory.sourceId === source.id && (h.ticksToLive || Infinity) > requestBodies.length * CREEP_SPAWN_TIME + 25;
-  });
-  if (hauler.length) {
-    return OK;
-  }
-  const { container = [] } = findMyStructures(source.room);
-  const filled = source.pos.findInRange(container, 1, {
-    filter: (s) => s.store.energy / s.store.getCapacity(RESOURCE_ENERGY) > 0.5
-  });
-  if (filled.length === 0) {
-    return OK;
-  }
-  const spawn = findSpawn(source);
-  if (!spawn) {
-    return ERR_NOT_ENOUGH_RESOURCES;
-  }
-  let totalCost = 0;
-  const actualBody = requestBodies.filter((b) => {
-    return (totalCost += BODYPART_COST[b]) <= spawn.room.energyCapacityAvailable;
-  });
-  if (actualBody.at(-1) === CARRY) {
-    actualBody.pop();
-  }
-  const name = `Ha_${source.room.name}_${Game.time}`;
-  const spawned = spawn.spawnCreep(actualBody, name, {
-    memory: {
-      role: "hauler",
-      mode: "G",
-      baseRoom: source.room.name,
-      sourceId: source.id,
-      targetId: filled.at(0)?.id
-    }
-  });
-  if (spawned !== OK) {
-    console.log(`spawn ${spawn.name}:${RETURN_CODE_DECODER[spawned]}: ${JSON.stringify(actualBody)}`);
-  }
-  return spawned;
-}
-function getRequestHaulerBody(requestCapacity) {
-  const bodies = [WORK];
-  let total = 0;
-  while (total <= requestCapacity) {
-    bodies.push(MOVE, CARRY);
-    total += CARRY_CAPACITY;
-  }
-  return bodies.slice(0, 50);
-}
-var NEIGHBORS = [
-  [-1, -1],
-  [-1, 0],
-  [-1, 1],
-  [0, -1],
-  [0, 1],
-  [1, -1],
-  [1, 0],
-  [1, 1]
-];
-
 // src/room/index.ts
 function roomBehavior(room) {
   const events = getPrevTickEvents(room);
-  if (room.find(FIND_HOSTILE_CREEPS).length && events[EVENT_OBJECT_DESTROYED].length) {
+  const tombstones = room.find(FIND_TOMBSTONES).reduce(
+    (tombstones2, t) => {
+      tombstones2[t.creep.id] = t;
+      return tombstones2;
+    },
+    {}
+  );
+  const destroiedMyObjects = events[EVENT_OBJECT_DESTROYED].filter((o) => {
+    const t = tombstones[o.objectId];
+    return !t || t.creep.owner.username === MY_NAME;
+  });
+  if (room.find(FIND_HOSTILE_CREEPS).length && events[EVENT_ATTACK].length && destroiedMyObjects.length) {
     room.memory.attacked = Game.time - 1;
   }
   if (Game.time - (room.memory.attacked || 0) < CREEP_LIFE_TIME && !room.controller?.safeMode) {
@@ -2986,7 +3248,7 @@ function roomBehavior(room) {
       font: 0.25
     });
   }
-  room.find(FIND_SOURCES).forEach(behaviors2);
+  room.find(FIND_SOURCES).forEach(behaviors);
   logUsage("updateRoadMap", () => updateRoadMap(room));
   logUsage("labManager", () => {
     const { lab } = findMyStructures(room);
@@ -3102,21 +3364,59 @@ function createStructures(room) {
       }
     }
   });
-  for (const structureType of [STRUCTURE_OBSERVER, STRUCTURE_EXTENSION, STRUCTURE_TOWER]) {
+  for (const structureType of [STRUCTURE_OBSERVER, STRUCTURE_EXTENSION]) {
     const structures2 = _([findMyStructures(room)[structureType]]).flatten().value();
     const sites = getSitesInRoom(room).filter((s) => s.structureType === structureType);
     if (structures2.length + sites.length < CONTROLLER_STRUCTURES[structureType][room.controller.level]) {
-      const isOdd = !!((mainSpawn.pos.x + mainSpawn.pos.y) % 2);
-      PathFinder.use(true);
+      const plans = [];
+      for (let x = 0; x < 50; x++) {
+        const dx = x - mainSpawn.pos.x;
+        for (let y = 0; y < 50; y++) {
+          if (dx % 2 === 0 && (Math.abs(dx) + Math.abs(y - mainSpawn.pos.y)) % 4 === 0) {
+            [
+              [0, -1],
+              [-1, 0],
+              [0, 0],
+              [1, 0],
+              [0, 1]
+            ].forEach(([cx, cy]) => {
+              if (0 <= x + cx && x + cx < 50 && 0 <= y + cy && y + cy < 50) plans.push([x + cx, y + cy]);
+            });
+          }
+        }
+      }
+      const minmax = STATIC_STRUCTURES.reduce(
+        (m, { dy, dx }) => {
+          if (dy < m.dym) {
+            m.dym = dy;
+          }
+          if (dy > m.dyM) {
+            m.dyM = dy;
+          }
+          if (dx < m.dxm) {
+            m.dxm = dx;
+          }
+          if (dx > m.dxM) {
+            m.dxM = dx;
+          }
+          return m;
+        },
+        {
+          dyM: 0,
+          dym: Infinity,
+          dxM: 0,
+          dxm: Infinity
+        }
+      );
       const pos = (room.storage || mainSpawn).pos.findClosestByPath(
         // 全部の場所
-        _(2500).range().filter((i) => {
-          const [x, y] = [i % 50, Math.floor(i / 50)];
-          return isOdd === !!((x + y) % 2) && !STATIC_STRUCTURES.find(({ dx, dy }) => {
-            return x === mainSpawn.pos.x + dx && y === mainSpawn.pos.y + dy;
-          });
-        }).map((i) => {
-          return room.getPositionAt(i % 50, Math.floor(i / 50));
+        _(plans).filter(([x, y]) => {
+          const { dxM, dxm, dyM, dym } = minmax;
+          const dy = y - mainSpawn.pos.y;
+          const dx = x - mainSpawn.pos.x;
+          return dy < dym || dyM < dy || dx < dxm || dxM < dx;
+        }).map(([x, y]) => {
+          return room.getPositionAt(x, y);
         }).compact().filter((p) => {
           return _(p.lookFor(LOOK_TERRAIN)).first() !== "wall" && ![...p.lookFor(LOOK_STRUCTURES), ...p.lookFor(LOOK_CONSTRUCTION_SITES)].find((s) => {
             return s.structureType !== STRUCTURE_ROAD;
@@ -3509,198 +3809,6 @@ function isE(s) {
   return s.structureType === STRUCTURE_EXTRACTOR;
 }
 
-// src/structures/terminal.ts
-function behaviors3(terminal) {
-  logUsage(`terminal:${terminal.room.name}`, () => {
-    if (!isTerminal(terminal)) {
-      return console.log(`${terminal.id} is not terminal`);
-    }
-    if (terminal.cooldown > 0) {
-      return ERR_BUSY;
-    }
-    const memory = (Memory.terminals = Memory.terminals || {})[terminal.id] = Memory.terminals[terminal.id] || {};
-    if (memory.cache) {
-      terminal.room.visual.text(memory.cache.toLocaleString(), terminal.pos.x, terminal.pos.y, { font: 0.25, color: "#ffff00" });
-    }
-    const terminals = getTerminals();
-    if (terminals.length < 2) {
-      return OK;
-    }
-    for (const resourceType of RESOURCES_ALL.filter((r) => {
-      if ((terminal.room.controller?.level || 0) === 8) {
-        return true;
-      } else {
-        return r !== RESOURCE_ENERGY;
-      }
-    })) {
-      if (terminal.store[resourceType] > _.floor(TRANSFER_THRESHOLD * 2, -2)) {
-        const transferTarget = terminals.find((t) => t.store[resourceType] < TRANSFER_THRESHOLD);
-        if (transferTarget) {
-          console.log(`terminal.send(${resourceType}, ${TRANSFER_THRESHOLD}, ${transferTarget.room.name})`);
-          const result = terminal.send(resourceType, TRANSFER_THRESHOLD, transferTarget.room.name);
-          if (result === OK) {
-            return;
-          } else {
-            console.log(RETURN_CODE_DECODER[result]);
-          }
-        }
-      }
-    }
-    if (memory.reserved) {
-      const allOrderHistory = [...Game.market.outgoingTransactions, ...Game.market.incomingTransactions];
-      if (memory.reserved.type === ORDER_SELL) {
-        const executed = allOrderHistory.find((t) => {
-          return t.time === memory.reserved?.time && t.order?.id === memory.reserved.orderId && t.from === terminal.room.name;
-        });
-        if (executed) {
-          memory.cache = (memory.cache || 0) + executed.amount * (executed.order?.price || 0);
-        }
-      } else {
-        const executed = allOrderHistory.find((t) => {
-          return t.time === memory.reserved?.time && t.order?.id === memory.reserved.orderId && t.to === terminal.room.name;
-        });
-        if (executed) {
-          memory.cache = (memory.cache || 0) - executed.amount * (executed.order?.price || 0);
-        }
-      }
-      memory.lastReserve = memory.reserved;
-      memory.reserved = void 0;
-    } else {
-      if (Game.cpu.bucket < 5e3) {
-        return OK;
-      }
-      if (memory.cache) {
-        const shortage = BUY_TARGET.find((t) => {
-          return getRoomResources(terminal.room)[t] < TRANSFER_THRESHOLD;
-        });
-        if (!shortage) {
-          return OK;
-        }
-        const avgPrice = getAveragePrice(shortage);
-        if (avgPrice === void 0) {
-          return ERR_NOT_FOUND;
-        }
-        const sellOrderToBuy = _(
-          Game.market.getAllOrders({
-            resourceType: shortage,
-            type: ORDER_SELL
-          })
-        ).filter((o) => o.remainingAmount > 0).map((o) => ({ order: o, effectivePrice: o.price + getEnergyCostPerUnit(o, terminal.room.name) })).filter((o) => o.effectivePrice <= avgPrice * BUY_MAX_RATE).sortBy((o) => o.effectivePrice).first()?.order;
-        if (!sellOrderToBuy) {
-          console.log(`terminal:${terminal.room.name} ${shortage}\u306E\u624B\u9803\u306A\u58F2\u308A\u6CE8\u6587\u306A\u3057(\u76F8\u5834:${_.round(avgPrice, 3)})`);
-          return ERR_NOT_FOUND;
-        }
-        if (memory.cache < sellOrderToBuy.price) {
-          memory.cache = void 0;
-          return ERR_NOT_ENOUGH_RESOURCES;
-        }
-        const dealResult = Game.market.deal(
-          sellOrderToBuy.id,
-          Math.min(TRANSFER_THRESHOLD, Math.floor((memory.cache || 0) / sellOrderToBuy.price), sellOrderToBuy.remainingAmount),
-          terminal.room.name
-        );
-        if (dealResult === OK) {
-          memory.reserved = {
-            orderId: sellOrderToBuy.id,
-            type: ORDER_BUY,
-            time: Game.time
-          };
-        }
-        return dealResult;
-      } else {
-        const target = _(SELL_TARGETS).filter((t) => terminal.store[t] >= TRANSFER_THRESHOLD * 2).sortBy((t) => {
-          return -(getRoomResources(terminal.room)[t] || 0);
-        }).first();
-        if (!target) {
-          return ERR_NOT_ENOUGH_RESOURCES;
-        }
-        const avgPrice = getAveragePrice(target);
-        if (avgPrice === void 0) {
-          return ERR_NOT_FOUND;
-        }
-        const buyOrderToSell = _(
-          Game.market.getAllOrders({
-            type: ORDER_BUY,
-            resourceType: target
-          })
-        ).filter((o) => {
-          return o.remainingAmount > 0;
-        }).map((o) => ({ order: o, effectivePrice: o.price - getEnergyCostPerUnit(o, terminal.room.name) })).filter((o) => o.effectivePrice >= avgPrice * SELL_MIN_RATE).sortBy((o) => {
-          return -o.effectivePrice;
-        }).first()?.order;
-        if (!buyOrderToSell) {
-          console.log(`terminal:${terminal.room.name} ${target}\u306E\u624B\u9803\u306A\u8CB7\u3044\u6CE8\u6587\u306A\u3057(\u76F8\u5834:${_.round(avgPrice, 3)})`);
-          return ERR_NOT_FOUND;
-        }
-        const dealResult = Game.market.deal(buyOrderToSell.id, Math.min(TRANSFER_THRESHOLD, buyOrderToSell.remainingAmount), terminal.room.name);
-        if (dealResult === OK) {
-          memory.reserved = {
-            time: Game.time,
-            type: ORDER_SELL,
-            orderId: buyOrderToSell.id
-          };
-        }
-        return dealResult;
-      }
-    }
-  });
-}
-function isTerminal(s) {
-  return s.structureType === STRUCTURE_TERMINAL;
-}
-function getRoomResources(room) {
-  const labs = getLabs(room);
-  const { labCarrier = [], mineralHarvester = [] } = getCreepsInRoom(room);
-  const targets = _([room.terminal, room.storage, ...labs.value(), ...labCarrier, ...mineralHarvester]).compact();
-  return RESOURCES_ALL.reduce(
-    (v, type) => {
-      return {
-        ...v,
-        [type]: targets.sum((s) => s.store[type])
-      };
-    },
-    {}
-  );
-}
-var SELL_MIN_RATE = 0.9;
-var BUY_MAX_RATE = 1.1;
-var PRICE_CACHE_TTL = 1e3;
-var priceCache = {};
-function getAveragePrice(resourceType) {
-  const cached = priceCache[resourceType];
-  if (cached && Game.time - cached.time < PRICE_CACHE_TTL) {
-    return cached.price;
-  }
-  const history = Game.market.getHistory(resourceType);
-  const volume = _.sum(history, (h) => h.volume);
-  const price = volume > 0 ? _.sum(history, (h) => h.avgPrice * h.volume) / volume : void 0;
-  priceCache[resourceType] = { time: Game.time, price };
-  return price;
-}
-function getEnergyCostPerUnit(order, roomName) {
-  if (!order.roomName) {
-    return 0;
-  }
-  const energyPrice = getAveragePrice(RESOURCE_ENERGY) || 0;
-  return Game.market.calcTransactionCost(TRANSFER_THRESHOLD, roomName, order.roomName) / TRANSFER_THRESHOLD * energyPrice;
-}
-var BUY_TARGET = [RESOURCE_HYDROGEN, RESOURCE_OXYGEN, RESOURCE_LEMERGIUM, RESOURCE_UTRIUM, RESOURCE_KEANIUM, RESOURCE_ZYNTHIUM];
-var SELL_TARGETS = [
-  ...BUY_TARGET.filter((t) => t !== RESOURCE_HYDROGEN && t !== RESOURCE_OXYGEN),
-  RESOURCE_CATALYST,
-  // xxx_bar
-  RESOURCE_LEMERGIUM_BAR,
-  RESOURCE_UTRIUM_BAR,
-  RESOURCE_KEANIUM_BAR,
-  RESOURCE_ZYNTHIUM_BAR,
-  // factory生産物
-  ...Object.entries(COMMODITIES).filter(([_2, c]) => {
-    return "level" in c;
-  }).map(([key]) => {
-    return key;
-  })
-];
-
 // src/structures/tower.ts
 function behaviors4(tower) {
   if (!isTower(tower)) {
@@ -3764,7 +3872,7 @@ var structures = {
   controller: controller_default,
   extractor: behavior21,
   // factory,
-  terminal: behaviors3,
+  terminal: behaviors2,
   tower: behaviors4
 };
 var structures_default = structures;
@@ -3778,6 +3886,7 @@ module.exports.loop = function() {
   } else if (Game.cpu.bucket < 100) {
     Memory.do = false;
   }
+  Game.cpu.generatePixel();
   if (!Memory.do) {
     console.log(`end bucket\u4E0D\u8DB3(${Game.cpu.bucket}) usage : ${Game.cpu.getUsed()}`);
     return;
@@ -3787,14 +3896,18 @@ module.exports.loop = function() {
       console.log(`bucket\u4E0D\u8DB3 :(${Game.cpu.bucket})`);
       return;
     }
-    logUsage("flags", () => {
-      Object.values(Game.flags).forEach((flag) => {
-        const result = flags_default[flag.color]?.(flag);
-        if (result !== OK) {
-          console.log(`${flag.name} ${flag.color} ${result && RETURN_CODE_DECODER[result?.toString()]}`);
-        }
-      });
-    });
+    logUsage(
+      "flags",
+      () => {
+        Object.values(Game.flags).forEach((flag) => {
+          const result = flags_default[flag.color]?.(flag);
+          if (result !== OK) {
+            console.log(`${flag.name} ${flag.color} ${result && RETURN_CODE_DECODER[result?.toString()]}`);
+          }
+        });
+      },
+      0
+    );
     const creeps = Object.values(Game.creeps).reduce(
       (mapping, creep) => {
         mapping[creep.memory.baseRoom] = (mapping[creep.memory.baseRoom] || []).concat(creep);
@@ -3803,79 +3916,101 @@ module.exports.loop = function() {
       {}
     );
     Object.values(Game.rooms).filter((room) => !isHighway(room) && room.controller?.my).forEach((room) => {
-      logUsage(room.name, () => {
-        logUsage("roomBehavior", () => roomBehavior(room));
-        logUsage("structures", () => findMyStructures(room).all.forEach((s) => structures_default[s.structureType]?.(s)));
-        logUsage(`creep(${creeps[room.name]?.length})`, () => {
-          creeps[room.name]?.map((c) => {
-            return logUsage(
-              c.name,
-              () => {
-                if (c.spawning) {
-                  return;
-                }
-                c.memory.moved = void 0;
-                c.room.visual.text(c.name.split("_")[0], c.pos.x, c.pos.y, {
-                  color: toColor(c)
+      logUsage(
+        room.name,
+        () => {
+          logUsage("roomBehavior", () => roomBehavior(room));
+          const { all, terminal } = findMyStructures(room);
+          logUsage(
+            "structures",
+            () => {
+              all.filter((s) => s.structureType !== STRUCTURE_TERMINAL).forEach((s) => {
+                logUsage(s.structureType, () => {
+                  structures_default[s.structureType]?.(s);
                 });
-                behaviors[c.memory.role]?.(c);
-                if (c.getActiveBodyparts(WORK)) {
-                  c.pos.lookFor(LOOK_STRUCTURES).filter((s) => {
-                    if (s.hits < s.hitsMax) {
-                      if (s.structureType === STRUCTURE_CONTAINER) {
-                        return true;
-                      } else if (s.structureType === STRUCTURE_ROAD && getRoadUsage(c.room, c.pos) > 0) {
-                        return true;
+              });
+            },
+            0.3 / all.length
+          );
+          if (terminal) {
+            logUsage(`terminal with bucket ${Game.cpu.bucket}`, () => structures_default.terminal?.(terminal), 0);
+          }
+          logUsage(`creep(${creeps[room.name]?.length})`, () => {
+            creeps[room.name]?.map((c) => {
+              return logUsage(
+                c.name,
+                () => {
+                  if (c.spawning) {
+                    return;
+                  }
+                  c.memory.moved = void 0;
+                  c.room.visual.text(c.name.split("_")[0], c.pos.x, c.pos.y, {
+                    color: toColor(c)
+                  });
+                  behaviors3[c.memory.role]?.(c);
+                  if (c.getActiveBodyparts(WORK)) {
+                    c.pos.lookFor(LOOK_STRUCTURES).filter((s) => {
+                      if (s.hits < s.hitsMax) {
+                        if (s.structureType === STRUCTURE_CONTAINER) {
+                          return true;
+                        } else if (s.structureType === STRUCTURE_ROAD && getRoadUsage(c.room, c.pos) > 0) {
+                          return true;
+                        } else {
+                          return false;
+                        }
                       } else {
                         return false;
                       }
-                    } else {
-                      return false;
-                    }
-                  }).forEach((s) => c.repair(s));
-                }
-                if (c.memory.moved === OK) {
-                  if (c.room.memory.roadMap) {
-                    c.room.memory.roadMap[c.pos.y * 50 + c.pos.x] = getRoadUsage(c.room, c.pos) + 1;
+                    }).forEach((s) => c.repair(s));
                   }
-                  c.memory.__avoidCreep = false;
-                }
-              },
-              0.5
-            );
+                  if (c.memory.moved === OK) {
+                    if (c.room.memory.roadMap) {
+                      c.room.memory.roadMap[c.pos.y * 50 + c.pos.x] = getRoadUsage(c.room, c.pos) + 1;
+                    }
+                    c.memory.__avoidCreep = false;
+                  }
+                },
+                0.5
+              );
+            });
           });
-        });
+        },
+        0
+      );
+    });
+  });
+  logUsage(
+    "delete",
+    () => {
+      Object.keys(Memory.creeps).forEach((name) => {
+        if (!Game.creeps[name]) {
+          delete Memory.creeps[name];
+          console.log("Clearing non-existing creep memory:", name);
+        }
       });
-    });
-  });
-  logUsage("delete", () => {
-    Object.keys(Memory.creeps).forEach((name) => {
-      if (!Game.creeps[name]) {
-        delete Memory.creeps[name];
-        console.log("Clearing non-existing creep memory:", name);
-      }
-    });
-    Object.keys(Memory.rooms).forEach((name) => {
-      if (!Game.rooms[name]?.controller?.my) {
-        delete Memory.rooms[name];
-      }
-    });
-    Object.values(Memory.rooms).forEach((mem) => {
-      delete mem.find;
-      delete mem.creeps;
-    });
-    ObjectKeys(Memory.factories).forEach((id) => {
-      if (!Game.getObjectById(id)) {
-        delete Memory.factories[id];
-      }
-    });
-    ObjectKeys(Memory.terminals).forEach((id) => {
-      if (!Game.getObjectById(id)) {
-        delete Memory.terminals[id];
-      }
-    });
-  });
-  console.log(`end ${Game.time} usage : ${Game.cpu.getUsed()}`);
+      Object.keys(Memory.rooms).forEach((name) => {
+        if (!Game.rooms[name]?.controller?.my) {
+          delete Memory.rooms[name];
+        }
+      });
+      Object.values(Memory.rooms).forEach((mem) => {
+        delete mem.find;
+        delete mem.creeps;
+      });
+      ObjectKeys(Memory.factories).forEach((id) => {
+        if (!Game.getObjectById(id)) {
+          delete Memory.factories[id];
+        }
+      });
+      ObjectKeys(Memory.terminals).forEach((id) => {
+        if (!Game.getObjectById(id)) {
+          delete Memory.terminals[id];
+        }
+      });
+    },
+    0
+  );
+  console.log(`end ${Game.time} usage : ${Game.cpu.getUsed()}`, 0);
 };
 function updateTickRate() {
   const now = Date.now();

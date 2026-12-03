@@ -10,11 +10,14 @@ module.exports.loop = function () {
   console.log(`start ${Game.time}`);
   // bucket不足で止まってるtickも含めて測るので最初にやる
   updateTickRate();
+
   if (Game.cpu.bucket === undefined || Game.cpu.bucket > 200) {
     Memory.do = true;
   } else if (Game.cpu.bucket < 100) {
     Memory.do = false;
   }
+
+  Game.cpu.generatePixel();
 
   if (!Memory.do) {
     console.log(`end bucket不足(${Game.cpu.bucket}) usage : ${Game.cpu.getUsed()}`);
@@ -28,14 +31,18 @@ module.exports.loop = function () {
     }
 
     // Flag -> Room -> Spawn -> Container -> Creep
-    logUsage("flags", () => {
-      Object.values(Game.flags).forEach((flag) => {
-        const result = flags[flag.color]?.(flag);
-        if (result !== OK) {
-          console.log(`${flag.name} ${flag.color} ${result && RETURN_CODE_DECODER[result?.toString()]}`);
-        }
-      });
-    });
+    logUsage(
+      "flags",
+      () => {
+        Object.values(Game.flags).forEach((flag) => {
+          const result = flags[flag.color]?.(flag);
+          if (result !== OK) {
+            console.log(`${flag.name} ${flag.color} ${result && RETURN_CODE_DECODER[result?.toString()]}`);
+          }
+        });
+      },
+      0,
+    );
 
     const creeps = Object.values(Game.creeps).reduce(
       (mapping, creep) => {
@@ -48,88 +55,113 @@ module.exports.loop = function () {
     Object.values(Game.rooms)
       .filter((room) => !isHighway(room) && room.controller?.my)
       .forEach((room) => {
-        logUsage(room.name, () => {
-          logUsage("roomBehavior", () => roomBehavior(room));
-          // 構造物の動き
-          logUsage("structures", () => findMyStructures(room).all.forEach((s) => structures[s.structureType]?.(s)));
-          // Creepの動き
-          logUsage(`creep(${creeps[room.name]?.length})`, () => {
-            creeps[room.name]?.map((c) => {
-              return logUsage(
-                c.name,
-                () => {
-                  if (c.spawning) {
-                    return;
-                  }
-                  c.memory.moved = undefined;
-                  c.room.visual.text(c.name.split("_")[0], c.pos.x, c.pos.y, {
-                    color: toColor(c),
+        logUsage(
+          room.name,
+          () => {
+            logUsage("roomBehavior", () => roomBehavior(room));
+            // 構造物の動き
+            const { all, terminal } = findMyStructures(room);
+            logUsage(
+              "structures",
+              () => {
+                all
+                  .filter((s) => s.structureType !== STRUCTURE_TERMINAL)
+                  .forEach((s) => {
+                    logUsage(s.structureType, () => {
+                      structures[s.structureType]?.(s);
+                    });
                   });
-                  behaviors[c.memory.role]?.(c);
-                  // 通った場所はみんなで直す
-                  if (c.getActiveBodyparts(WORK)) {
-                    c.pos
-                      .lookFor(LOOK_STRUCTURES)
-                      .filter((s) => {
-                        if (s.hits < s.hitsMax) {
-                          if (s.structureType === STRUCTURE_CONTAINER) {
-                            return true;
-                          } else if (s.structureType === STRUCTURE_ROAD && getRoadUsage(c.room, c.pos) > 0) {
-                            return true;
+              },
+              0.3 / all.length,
+            );
+            if (terminal) {
+              logUsage(`terminal with bucket ${Game.cpu.bucket}`, () => structures.terminal?.(terminal), 0);
+            }
+
+            // Creepの動き
+            logUsage(`creep(${creeps[room.name]?.length})`, () => {
+              creeps[room.name]?.map((c) => {
+                return logUsage(
+                  c.name,
+                  () => {
+                    if (c.spawning) {
+                      return;
+                    }
+                    c.memory.moved = undefined;
+                    c.room.visual.text(c.name.split("_")[0], c.pos.x, c.pos.y, {
+                      color: toColor(c),
+                    });
+                    behaviors[c.memory.role]?.(c);
+                    // 通った場所はみんなで直す
+                    if (c.getActiveBodyparts(WORK)) {
+                      c.pos
+                        .lookFor(LOOK_STRUCTURES)
+                        .filter((s) => {
+                          if (s.hits < s.hitsMax) {
+                            if (s.structureType === STRUCTURE_CONTAINER) {
+                              return true;
+                            } else if (s.structureType === STRUCTURE_ROAD && getRoadUsage(c.room, c.pos) > 0) {
+                              return true;
+                            } else {
+                              return false;
+                            }
                           } else {
                             return false;
                           }
-                        } else {
-                          return false;
-                        }
-                      })
-                      .forEach((s) => c.repair(s));
-                  }
-                  // 現在地の履歴を更新する
-                  if (c.memory.moved === OK) {
-                    if (c.room.memory.roadMap) {
-                      // 無いところは-10としてカウントする
-                      c.room.memory.roadMap[c.pos.y * 50 + c.pos.x] = getRoadUsage(c.room, c.pos) + 1;
+                        })
+                        .forEach((s) => c.repair(s));
                     }
-                    c.memory.__avoidCreep = false;
-                  }
-                },
-                0.5,
-              );
+                    // 現在地の履歴を更新する
+                    if (c.memory.moved === OK) {
+                      if (c.room.memory.roadMap) {
+                        // 無いところは-10としてカウントする
+                        c.room.memory.roadMap[c.pos.y * 50 + c.pos.x] = getRoadUsage(c.room, c.pos) + 1;
+                      }
+                      c.memory.__avoidCreep = false;
+                    }
+                  },
+                  0.5,
+                );
+              });
             });
-          });
-        });
+          },
+          0,
+        );
       });
   });
   //死んだcreepは削除する
-  logUsage("delete", () => {
-    Object.keys(Memory.creeps).forEach((name) => {
-      if (!Game.creeps[name]) {
-        delete Memory.creeps[name];
-        console.log("Clearing non-existing creep memory:", name);
-      }
-    });
-    Object.keys(Memory.rooms).forEach((name) => {
-      if (!Game.rooms[name]?.controller?.my) {
-        delete Memory.rooms[name];
-      }
-    });
-    Object.values(Memory.rooms).forEach((mem) => {
-      delete mem.find;
-      delete mem.creeps;
-    });
-    ObjectKeys(Memory.factories).forEach((id: Id<StructureFactory>) => {
-      if (!Game.getObjectById(id)) {
-        delete Memory.factories[id];
-      }
-    });
-    ObjectKeys(Memory.terminals).forEach((id) => {
-      if (!Game.getObjectById(id)) {
-        delete Memory.terminals[id];
-      }
-    });
-  });
-  console.log(`end ${Game.time} usage : ${Game.cpu.getUsed()}`);
+  logUsage(
+    "delete",
+    () => {
+      Object.keys(Memory.creeps).forEach((name) => {
+        if (!Game.creeps[name]) {
+          delete Memory.creeps[name];
+          console.log("Clearing non-existing creep memory:", name);
+        }
+      });
+      Object.keys(Memory.rooms).forEach((name) => {
+        if (!Game.rooms[name]?.controller?.my) {
+          delete Memory.rooms[name];
+        }
+      });
+      Object.values(Memory.rooms).forEach((mem) => {
+        delete mem.find;
+        delete mem.creeps;
+      });
+      ObjectKeys(Memory.factories).forEach((id: Id<StructureFactory>) => {
+        if (!Game.getObjectById(id)) {
+          delete Memory.factories[id];
+        }
+      });
+      ObjectKeys(Memory.terminals).forEach((id) => {
+        if (!Game.getObjectById(id)) {
+          delete Memory.terminals[id];
+        }
+      });
+    },
+    0,
+  );
+  console.log(`end ${Game.time} usage : ${Game.cpu.getUsed()}`, 0);
 };
 
 /**

@@ -1,5 +1,6 @@
-import { filterBodiesByCost } from "../utils/creep";
+import sourceBehavior from "../room/source";
 import { getSpawnsOrderdByRange } from "../utils";
+import { filterBodiesByCost } from "../utils/creep";
 
 /**
  * 赤い旗
@@ -49,7 +50,12 @@ export default function behavior(flag: Flag) {
   }
 
   // 自分のものになったらそこにspawnを立てて消す
-  if (flag.room?.controller?.my && flag.pos.createConstructionSite(STRUCTURE_SPAWN) === OK) {
-    flag.remove();
+  if (flag.room?.controller?.my) {
+    if (flag.pos.createConstructionSite(STRUCTURE_SPAWN) === OK) {
+      flag.remove();
+    }
+  } else {
+    // 取れるまではソースの分も仕事させる
+    flag.room?.find(FIND_SOURCES_ACTIVE).forEach(sourceBehavior);
   }
 }

@@ -60,7 +60,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
     case ERR_NOT_IN_RANGE:
       moveMeTo(source, {
         range: 1,
-        maxRooms: 0,
+        maxRooms: 1,
       });
       break;
     // 来ないはずのやつ

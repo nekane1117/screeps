@@ -1,3 +1,4 @@
+import { MY_NAME } from "../constants";
 import linkBehavior from "../structures/links";
 import { findMyStructures, getRoadUsage, getSitesInRoom, getSpawnsInRoom, logUsage } from "../utils";
 import { filterBodiesByCost, getCarrierBody, getCreepsInRoom, getMainSpawn, toColor } from "../utils/creep";
@@ -9,8 +10,25 @@ export function roomBehavior(room: Room) {
 
   const events = getPrevTickEvents(room);
 
+  const tombstones = room.find(FIND_TOMBSTONES).reduce(
+    (tombstones, t) => {
+      tombstones[t.creep.id] = t;
+      return tombstones;
+    },
+    {} as Partial<Record<string, Tombstone>>,
+  );
+
+  /** 破壊されたオブジェクトから自分のものだけを取り出した奴 */
+  const destroiedMyObjects = events[EVENT_OBJECT_DESTROYED].filter((o) => {
+    const t = tombstones[o.objectId];
+
+    // 墓がない = 建物なので入れる
+    // creepの場合は自分のだけ
+    return !t || t.creep.owner.username === MY_NAME;
+  });
+
   // 敵がいて何か壊された時刻
-  if (room.find(FIND_HOSTILE_CREEPS).length && events[EVENT_OBJECT_DESTROYED].length) {
+  if (room.find(FIND_HOSTILE_CREEPS).length && events[EVENT_ATTACK].length && destroiedMyObjects.length) {
     // １個前なので -1
     room.memory.attacked = Game.time - 1;
   }
@@ -260,33 +278,76 @@ function createStructures(room: Room) {
     }
   });
 
-  for (const structureType of [STRUCTURE_OBSERVER, STRUCTURE_EXTENSION, STRUCTURE_TOWER]) {
+  for (const structureType of [STRUCTURE_OBSERVER, STRUCTURE_EXTENSION]) {
     const structures = _([findMyStructures(room)[structureType]])
       .flatten()
       .value();
     const sites = getSitesInRoom(room).filter((s) => s.structureType === structureType);
     if (structures.length + sites.length < CONTROLLER_STRUCTURES[structureType][room.controller.level]) {
       // main spawnの位置が奇数か偶数か
-      const isOdd = !!((mainSpawn.pos.x + mainSpawn.pos.y) % 2);
-      PathFinder.use(true);
+      const plans: [number, number][] = [];
+
+      for (let x = 0; x < 50; x++) {
+        const dx = x - mainSpawn.pos.x;
+        for (let y = 0; y < 50; y++) {
+          // 差分の絶対値の合計が4の倍数のところが基点
+          if (dx % 2 === 0 && (Math.abs(dx) + Math.abs(y - mainSpawn.pos.y)) % 4 === 0) {
+            // 基点+上下左右を足す
+            [
+              [0, -1],
+              [-1, 0],
+              [0, 0],
+              [1, 0],
+              [0, 1],
+            ].forEach(([cx, cy]) => {
+              if (0 <= x + cx && x + cx < 50 && 0 <= y + cy && y + cy < 50) plans.push([x + cx, y + cy]);
+            });
+          }
+        }
+      }
+
+      // 固定物の範囲
+      const minmax = STATIC_STRUCTURES.reduce(
+        (m, { dy, dx }) => {
+          if (dy < m.dym) {
+            m.dym = dy;
+          }
+          if (dy > m.dyM) {
+            m.dyM = dy;
+          }
+
+          if (dx < m.dxm) {
+            m.dxm = dx;
+          }
+          if (dx > m.dxM) {
+            m.dxM = dx;
+          }
+
+          return m;
+        },
+        {
+          dyM: 0,
+          dym: Infinity,
+          dxM: 0,
+          dxm: Infinity,
+        },
+      );
       const pos = (room.storage || mainSpawn).pos.findClosestByPath(
         // 全部の場所
-        _(2500)
-          .range()
-          .filter((i) => {
-            // 座標取得
-            const [x, y] = [i % 50, Math.floor(i / 50)];
-            // mainの位置に合わせたやつだけ残す
-            return (
-              isOdd === !!((x + y) % 2) &&
-              !STATIC_STRUCTURES.find(({ dx, dy }) => {
-                return x === mainSpawn.pos.x + dx && y === mainSpawn.pos.y + dy;
-              })
-            );
+        _(plans)
+          .filter(([x, y]) => {
+            // 固定物の予定地を除外する
+            const { dxM, dxm, dyM, dym } = minmax;
+
+            const dy = y - mainSpawn.pos.y;
+            const dx = x - mainSpawn.pos.x;
+
+            // 外側なら良い
+            return dy < dym || dyM < dy || dx < dxm || dxM < dx;
           })
-          .map((i) => {
+          .map(([x, y]) => {
             // 座標取得
-            return room.getPositionAt(i % 50, Math.floor(i / 50));
+            return room.getPositionAt(x, y);
           })
           .compact()
           .filter((p) => {

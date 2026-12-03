@@ -1,15 +1,8 @@
-import { ObjectEntries, ObjectKeys } from "./utils/common";
-
 export const TERMINAL_LIMIT = 10000;
 
-export const STORAGE_ENERGY_RESERVE = 50000;
+export const MY_NAME = "Nekane";
 
-export const COMMODITY_INGREDIENTS = _(ObjectEntries(COMMODITIES))
-  .map(([key, value]) => {
-    return [key, ...ObjectKeys(value.components)];
-  })
-  .flatten<CommoditiesTypes | DepositConstant>()
-  .uniq();
+export const STORAGE_ENERGY_RESERVE = 50000;
 
 export const TRANSFER_THRESHOLD = 1000;
 
@@ -62,8 +55,6 @@ export const REVERSE_REACTIONS: Record<AllMinerals, [AllMinerals, AllMinerals] |
   X: undefined,
   Z: undefined,
 };
-
-export const ALL_REACTIONS = _(ObjectKeys(REVERSE_REACTIONS)).sortBy((r) => (r === "G" ? 0 : r.length));
 
 export const ROAD_DECAY_AMOUNT_SWAMP = 500;
 export const ROAD_DECAY_AMOUNT_WALL = 15000;

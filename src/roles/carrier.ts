@@ -8,6 +8,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
   const moveMeTo = (target: RoomPosition | _HasRoomPosition, opt?: MoveToOpts) => {
     customMove(creep, target, {
       ignoreCreeps: true,
+      maxRooms: 1,
       ...opt,
     });
   };
