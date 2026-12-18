@@ -1,3 +1,4 @@
+import { REVERSE_REACTIONS } from "../constants";
 import { getCreepsInRoom } from "./creep";
 import { findMyStructures, getLabs } from "./index";
 
@@ -59,3 +60,12 @@ export function isCommodity(
       .includes(x as any)
   );
 }
+
+export const COMMODITY_INGREDIENTS = _(ObjectEntries(COMMODITIES))
+  .map(([key, value]) => {
+    return [key, ...ObjectKeys(value.components)];
+  })
+  .flatten<CommoditiesTypes | DepositConstant>()
+  .uniq();
+
+export const ALL_REACTIONS = _(ObjectKeys(REVERSE_REACTIONS)).sortBy((r) => (r === "G" ? 0 : r.length));

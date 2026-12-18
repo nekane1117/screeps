@@ -1,6 +1,6 @@
 import { LAB_STRATEGY, REVERSE_REACTIONS, TRANSFER_THRESHOLD } from "../constants";
 import { getCreepsInRoom } from "../utils/creep";
-import { getLabs, getSpawnsInRoom, isCompound } from "../utils";
+import { getLabs, getSitesInRoom, getSpawnsInRoom, isCompound } from "../utils";
 import { getRoomResouces } from "../utils/common";
 
 export default function behavior(labs: StructureLab[], mineral: Mineral) {
@@ -79,7 +79,7 @@ export default function behavior(labs: StructureLab[], mineral: Mineral) {
     if (lab.memory.expectedType) {
       lab.room.visual.text(lab.memory.expectedType, lab.pos.x, lab.pos.y, {
         color: "#ffff00",
-        font: 0.75,
+        font: 0.75 / (lab.memory.expectedType || "d").length,
         strokeWidth: 2,
       });
     }
@@ -103,14 +103,48 @@ export default function behavior(labs: StructureLab[], mineral: Mineral) {
 }
 
 function checkMode(room: Room) {
-  const { builder = [], mineralHarvester = [] } = getCreepsInRoom(room);
+  const { builder = [], mineralHarvester = [], upgrader = [] } = getCreepsInRoom(room);
+  const sites = getSitesInRoom(room);
+
+  // 取っておきたい順
+  type Strategy = { resource: AllMinerals; role: ROLES };
+
+  const strategy: Strategy[] = [
+    { resource: RESOURCE_CATALYZED_UTRIUM_ALKALIDE, role: "mineralHarvester" },
+    { resource: RESOURCE_UTRIUM_ALKALIDE, role: "mineralHarvester" },
+    { resource: RESOURCE_UTRIUM_OXIDE, role: "mineralHarvester" },
+    { resource: RESOURCE_CATALYZED_LEMERGIUM_ACID, role: "builder" },
+    { resource: RESOURCE_LEMERGIUM_ACID, role: "builder" },
+    { resource: RESOURCE_LEMERGIUM_HYDRIDE, role: "builder" },
+    { resource: RESOURCE_CATALYZED_GHODIUM_ACID, role: "upgrader" },
+    { resource: RESOURCE_GHODIUM_ACID, role: "upgrader" },
+    { resource: RESOURCE_GHODIUM_HYDRIDE, role: "upgrader" },
+  ];
 
   if (!isBoosted(mineralHarvester)) {
     return "mineralHarvester";
-  } else if (!isBoosted(builder)) {
+  } else if (!isBoosted(builder) && sites.length > 0) {
     return "builder";
-  } else {
+  } else if (!isBoosted(upgrader)) {
     return "upgrader";
+  } else {
+    // 指定のcreepがないときは優先度順で作る
+    const allResources = getRoomResouces(room);
+    return (
+      strategy.find(({ resource }) => {
+        const [left, right] = REVERSE_REACTIONS[resource] || [];
+        // 逆反応がん取れないのは変なので削除
+        if (!left || !right) {
+          return false;
+        }
+        // リソースが不足していて材料があるもの
+        return (
+          (allResources[resource] || 0 < TRANSFER_THRESHOLD) &&
+          (allResources[left] || 0) > TRANSFER_THRESHOLD / 10 &&
+          (allResources[right] || 0) > TRANSFER_THRESHOLD / 10
+        );
+      })?.role || "upgrader"
+    );
   }
 }
 function isBoosted(creeps: Creeps[]) {
@@ -157,7 +191,7 @@ function generateStrategy(room: Room, strategy: AllMinerals[]): AllMinerals[] {
   }
   const labs = getLabs(room);
   // Gで3ラボが3この時はスタックしちゃうので特殊処理を入れる
-  if (labs.size() <= 3 && last === RESOURCE_GHODIUM && (roomResouces[left] || 0) >= 1000 && (roomResouces[right] || 0) < 1000) {
+  if (labs.size() <= 3 && (roomResouces[left] || 0) >= 1000 && (roomResouces[right] || 0) < 1000) {
     // 左が足りてて右が足らないとき左を足さない
     return generateStrategy(room, strategy.concat(right));
   }

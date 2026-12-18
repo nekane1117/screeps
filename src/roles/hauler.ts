@@ -13,7 +13,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
       color: toColor(creep),
     });
     return customMove(creep, target, {
-      maxRooms: 0,
+      maxRooms: 1,
       ...opt,
     });
   };

@@ -1,4 +1,5 @@
 import { TRANSFER_THRESHOLD } from "../constants";
+import { getTerminalTarget } from "../structures/terminal";
 import { getLabs, isCompound } from "../utils";
 import { customMove } from "../utils/creep";
 
@@ -234,17 +235,6 @@ const behavior: CreepBehavior = (creep: Creeps) => {
 
 export default behavior;
 
-/**
- * ターミナルに置いておきたい量
- * 部屋のミネラルとエネルギーは閾値の10倍、それ以外は2倍
- * この1.5倍を超えたら戻し、半分を切ったら補充して、どちらもこの量にそろえる
- * (2倍の場合 1000未満で補充、3000超で返却 → terminal.tsの融通(2000超)・要求(1000未満)と合う)
- */
-function getTerminalTarget(room: Room, type: ResourceConstant) {
-  const roomMineral = room.find(FIND_MINERALS).at(0);
-  return type === RESOURCE_ENERGY || roomMineral?.mineralType === type ? TRANSFER_THRESHOLD * 10 : TRANSFER_THRESHOLD * 2;
-}
-
 function isTarget(creep: Creeps): creep is LabCarrier {
   return creep.memory.role === "labCarrier";
 }
@@ -316,7 +306,8 @@ type Mode = {
   transferId?: LabCarrierMemory["transferId"];
 };
 
-function checkMode({ room }: LabCarrier, { completed, requesting, wrong }: ReturnType<typeof getLabState>): Mode {
+function checkMode(creep: LabCarrier, { completed, requesting, wrong }: ReturnType<typeof getLabState>): Mode {
+  const room = creep.room;
   const { terminal, storage } = room;
 
   // 要求しているラボのうち、材料がストレージかターミナルにあるもの
@@ -337,7 +328,9 @@ function checkMode({ room }: LabCarrier, { completed, requesting, wrong }: Retur
       mode: "LW",
       mineralType: lab.mineralType!,
       storeId: lab.id,
-      transferId: (((lab.mineralType && terminal?.store[lab.mineralType]) || 0) <= TRANSFER_THRESHOLD * 2 ? terminal : storage)?.id,
+      transferId: creep.pos.findClosestByRange(
+        _.compact([creep.room.storage, creep.room.terminal]).filter((s) => s.store.getFreeCapacity() >= creep.store.getCapacity()),
+      )?.id,
     };
   } else if (completed.length) {
     const lab = completed.at(0)!;

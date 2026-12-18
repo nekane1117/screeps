@@ -1,5 +1,5 @@
 import { findTransferTarget } from "./carrier";
-import { RETURN_CODE_DECODER, customMove, getCreepsInRoom, getMainSpawn, getRepairPower, pickUpAll, toColor, withdrawBy } from "../utils/creep";
+import { RETURN_CODE_DECODER, customMove, getCreepsInRoom, getMainSpawn, pickUpAll, toColor, withdrawBy } from "../utils/creep";
 import { findMyStructures, getDecayAmount, getLabs, getRoadUsage, getSitesInRoom } from "../utils";
 // import { findMyStructures } from "../utils";
 
@@ -27,7 +27,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
       color: toColor(creep),
     });
     return customMove(creep, target, {
-      maxRooms: 0,
+      maxRooms: 1,
       ...opt,
     });
   };
@@ -357,6 +357,10 @@ function isBoosted(creep: Builder) {
 }
 
 function boost(creep: Builder) {
+  if (creep.ticksToLive || Infinity < (CREEP_LIFE_TIME * 2) / 3) {
+    return null;
+  }
+
   const moveMeTo = (target: RoomPosition | _HasRoomPosition, opt?: MoveToOpts) =>
     customMove(creep, target, {
       ...opt,
@@ -412,7 +416,7 @@ function findBuildTarget(creep: Builder) {
   const center = room.storage || getMainSpawn(room) || room.getPositionAt(25, 25)!;
   return _(getSitesInRoom(Game.rooms[creep.memory.baseRoom]))
     .sortBy((s) => {
-      return s.pos.getRangeTo(center) * (100 - (s.progress / s.progressTotal) * 100);
+      return s.pos.getRangeTo(center) * (s.progressTotal - s.progress);
     })
     .first()?.id;
 }
@@ -437,11 +441,11 @@ function findRepairTarget(creep: Builder) {
         return false;
       }
 
-      // 閾値
-      if (s.structureType === STRUCTURE_ROAD && terrain.get(s.pos.x, s.pos.y) !== TERRAIN_MASK_WALL && getRoadUsage(s.room, s.pos) < 0) {
+      // 道はみんなで直してるので見ない
+      if (s.structureType === STRUCTURE_ROAD) {
         return false;
       }
-      return s.hits < Math.min(s.hitsMax, 3000000) - getRepairPower(creep);
+      return s.hits < Math.min(s.hitsMax, 300000);
     }),
   )
     .sortBy((s) => s.hits * ROAD_DECAY_TIME + ("ticksToDecay" in s ? s.ticksToDecay || 0 : ROAD_DECAY_TIME))

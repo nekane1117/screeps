@@ -370,7 +370,7 @@ export function withdrawBy(creep: Creep, roles: ROLES[], type: ResourceConstant 
           roles.includes(c.memory.role) ||
           (creep.memory.role === c.memory.role &&
             creep.store.getUsedCapacity(type) > c.store.getUsedCapacity(type) &&
-            creep.store.getFreeCapacity(type) < c.store.getUsedCapacity(type))
+            creep.store.getFreeCapacity(type) > c.store.getUsedCapacity(type))
         );
       },
     })
@@ -472,15 +472,6 @@ const DEFAULT_CREEP_RANGE: Record<ROLES, number> = {
   upgrader: 1,
   upgradeHauler: 1,
 };
-
-export function getRepairPower(creep: Creeps) {
-  return _(creep.body)
-    .filter((b) => b.type === WORK)
-    .map((b: BodyPartDefinition<WORK>) => {
-      return REPAIR_POWER * ((b.boost && REVERSE_BOOSTS.repair[b.boost]) || 1);
-    })
-    .sum();
-}
 
 type BoostMethods = "repair" | "build" | "harvest";
 

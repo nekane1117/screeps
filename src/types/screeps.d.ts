@@ -366,6 +366,15 @@ declare interface TerminalMemory {
   reserved?: Reserve;
   lastReserve?: Reserve;
   cache?: number;
+  factors?: Partial<
+    Record<
+      ResourceConstant,
+      {
+        sell?: number;
+        buy?: number;
+      }
+    >
+  >;
 }
 
 declare type CreepBehavior = (creep: Creeps) => void;

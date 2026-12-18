@@ -6,7 +6,6 @@ strict digraph "dependency-cruiser output"{
     subgraph "cluster_node_modules" {label="node_modules" subgraph "cluster_node_modules/@types" {label="@types" "node_modules/@types/lodash" [label=<lodash> tooltip="lodash" URL="https://www.npmjs.com/package/@types/lodash" shape="box3d" fillcolor="#c40b0a1a" fontcolor="#c40b0a"] } }
     subgraph "cluster_node_modules" {label="node_modules" subgraph "cluster_node_modules/@types" {label="@types" "node_modules/@types/screeps" [label=<screeps> tooltip="screeps" URL="https://www.npmjs.com/package/@types/screeps" shape="box3d" fillcolor="#c40b0a1a" fontcolor="#c40b0a"] } }
     subgraph "cluster_src" {label="src" "src/constants.ts" [label=<constants.ts> tooltip="constants.ts" URL="src/constants.ts" fillcolor="#ddfeff"] }
-    "src/constants.ts" -> "src/utils/common.ts" [xlabel="no-circular" tooltip="no-circular" arrowhead="normalnoneodot" fontcolor="orange" color="orange"]
     subgraph "cluster_src" {label="src" subgraph "cluster_src/flags" {label="flags" "src/flags/brown.ts" [label=<brown.ts> tooltip="brown.ts" URL="src/flags/brown.ts" fillcolor="#ddfeff"] } }
     "src/flags/brown.ts" -> "src/utils/index.ts"
     "src/flags/brown.ts" -> "src/utils/creep.ts"
@@ -19,6 +18,7 @@ strict digraph "dependency-cruiser output"{
     subgraph "cluster_src" {label="src" subgraph "cluster_src/flags" {label="flags" "src/flags/orange.ts" [label=<orange.ts> tooltip="orange.ts" URL="src/flags/orange.ts" fillcolor="#ddfeff"] } }
     subgraph "cluster_src" {label="src" subgraph "cluster_src/flags" {label="flags" "src/flags/purple.ts" [label=<purple.ts> tooltip="purple.ts" URL="src/flags/purple.ts" fillcolor="#ddfeff"] } }
     subgraph "cluster_src" {label="src" subgraph "cluster_src/flags" {label="flags" "src/flags/red.ts" [label=<red.ts> tooltip="red.ts" URL="src/flags/red.ts" fillcolor="#ddfeff"] } }
+    "src/flags/red.ts" -> "src/room/source.ts"
     "src/flags/red.ts" -> "src/utils/index.ts"
     "src/flags/red.ts" -> "src/utils/creep.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/flags" {label="flags" "src/flags/white.ts" [label=<white.ts> tooltip="white.ts" URL="src/flags/white.ts" fillcolor="#ddfeff"] } }
@@ -70,6 +70,7 @@ strict digraph "dependency-cruiser output"{
     "src/roles/index.ts" -> "src/roles/upgrader.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/roles" {label="roles" "src/roles/labCarrier.ts" [label=<labCarrier.ts> tooltip="labCarrier.ts" URL="src/roles/labCarrier.ts" fillcolor="#ddfeff"] } }
     "src/roles/labCarrier.ts" -> "src/constants.ts"
+    "src/roles/labCarrier.ts" -> "src/structures/terminal.ts"
     "src/roles/labCarrier.ts" -> "src/utils/index.ts"
     "src/roles/labCarrier.ts" -> "src/utils/creep.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/roles" {label="roles" "src/roles/mineralHarvester.ts" [label=<mineralHarvester.ts> tooltip="mineralHarvester.ts" URL="src/roles/mineralHarvester.ts" fillcolor="#ddfeff"] } }
@@ -80,9 +81,11 @@ strict digraph "dependency-cruiser output"{
     "src/roles/upgradeHauler.ts" -> "src/utils/index.ts"
     "src/roles/upgradeHauler.ts" -> "src/utils/creep.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/roles" {label="roles" "src/roles/upgrader.ts" [label=<upgrader.ts> tooltip="upgrader.ts" URL="src/roles/upgrader.ts" fillcolor="#ddfeff"] } }
+    "src/roles/upgrader.ts" -> "src/constants.ts"
     "src/roles/upgrader.ts" -> "src/utils/index.ts"
     "src/roles/upgrader.ts" -> "src/utils/creep.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/room" {label="room" "src/room/index.ts" [label=<index.ts> tooltip="index.ts" URL="src/room/index.ts" fillcolor="#ddfeff"] } }
+    "src/room/index.ts" -> "src/constants.ts"
     "src/room/index.ts" -> "src/structures/links.ts"
     "src/room/index.ts" -> "src/utils/index.ts"
     "src/room/index.ts" -> "src/utils/creep.ts"
@@ -134,11 +137,12 @@ strict digraph "dependency-cruiser output"{
     "src/types/screeps.d.ts" -> "node_modules/@types/screeps" [penwidth="1.0" arrowhead="onormal"]
     subgraph "cluster_src" {label="src" subgraph "cluster_src/utils" {label="utils" "src/utils/array.ts" [label=<array.ts> tooltip="array.ts" URL="src/utils/array.ts" fillcolor="#ddfeff"] } }
     subgraph "cluster_src" {label="src" subgraph "cluster_src/utils" {label="utils" "src/utils/common.ts" [label=<common.ts> tooltip="common.ts" URL="src/utils/common.ts" fillcolor="#ddfeff"] } }
-    "src/utils/common.ts" -> "src/utils/creep.ts" [xlabel="no-circular" tooltip="no-circular" arrowhead="normalnoneodot" fontcolor="orange" color="orange"]
-    "src/utils/common.ts" -> "src/utils/index.ts" [xlabel="no-circular" tooltip="no-circular" arrowhead="normalnoneodot" fontcolor="orange" color="orange"]
+    "src/utils/common.ts" -> "src/constants.ts"
+    "src/utils/common.ts" -> "src/utils/creep.ts"
+    "src/utils/common.ts" -> "src/utils/index.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/utils" {label="utils" "src/utils/creep.ts" [label=<creep.ts> tooltip="creep.ts" URL="src/utils/creep.ts" fillcolor="#ddfeff"] } }
     "src/utils/creep.ts" -> "src/utils/array.ts"
-    "src/utils/creep.ts" -> "src/utils/index.ts" [xlabel="no-circular" tooltip="no-circular" arrowhead="normalnoneodot" fontcolor="orange" color="orange"]
+    "src/utils/creep.ts" -> "src/utils/index.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/utils" {label="utils" "src/utils/index.ts" [label=<index.ts> tooltip="index.ts" URL="src/utils/index.ts" fillcolor="#ddfeff"] } }
-    "src/utils/index.ts" -> "src/constants.ts" [xlabel="no-circular" tooltip="no-circular" arrowhead="normalnoneodot" fontcolor="orange" color="orange"]
+    "src/utils/index.ts" -> "src/constants.ts"
 }

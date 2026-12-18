@@ -51,7 +51,9 @@ export const findMyStructures = (room: Room) => {
             default:
               // そもそも所有権を持たないオブジェクトか自分の
               if (!("my" in s) || s.my) {
-                (structures[s.structureType] as AnyStructure[]).push(s);
+                // TerminalNode など、キャッシュ対象外の構造体は配列がない
+                const list = structures[s.structureType] as AnyStructure[] | undefined;
+                list?.push(s);
               }
               break;
           }
@@ -155,7 +157,11 @@ export function getLabs(room: Room) {
   });
 }
 
-export function getTerminals() {
+export type TerminalWithMemory = StructureTerminal & {
+  memory: TerminalMemory;
+};
+
+export function getTerminals(): TerminalWithMemory[] {
   return _(Object.values(Game.rooms))
     .map(({ terminal }) => {
       if (terminal) {
