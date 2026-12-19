@@ -127,6 +127,11 @@ declare interface DestroiedStructure {
   y: number;
 }
 
+type UpgradeEventSummary = {
+  spent: number;
+  amount: number;
+};
+
 declare interface RoomMemory {
   creeps?: CreepsCache;
 
@@ -153,7 +158,8 @@ declare interface RoomMemory {
   }>;
   /** Measure carry size */
   analysis?: Partial<{
-    upgradePerTick: number[];
+    upgradeSpentPerTick: number[];
+    upgradeActualPerTick: number[];
     buildPerTick: number[];
   }>;
   roadMap: Partial<Record<number, number>>;

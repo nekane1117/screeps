@@ -3597,20 +3597,20 @@ var behavior20 = (controller) => {
   updateEventAnalysis(controller.room);
   const shortTick = (SHORT_UNIT - 1) * ANALYSIS_UNIT + Game.time % ANALYSIS_UNIT;
   const longTick = shortTick + 6e3;
-  const longUpgradeRate = _.sum(controller.room.memory.analysis?.upgradePerTick || []) / longTick;
-  const shortUpgradeRate = _.sum(controller.room.memory.analysis?.upgradePerTick?.slice(-SHORT_UNIT) || []) / shortTick;
+  const longUpgradeActualRate = _.sum(controller.room.memory.analysis?.upgradeActualPerTick || []) / longTick;
+  const longUpgradeSpentRate = _.sum(controller.room.memory.analysis?.upgradeSpentPerTick || []) / longTick;
   const longBuildRate = _.sum(controller.room.memory.analysis?.buildPerTick || []) / longTick;
-  const shortBuildRate = _.sum(controller.room.memory.analysis?.buildPerTick?.slice(-SHORT_UNIT) || []) / shortTick;
   const income = findMyStructures(controller.room).source.length * (SOURCE_ENERGY_CAPACITY / ENERGY_REGEN_TIME);
   const upgradeRemain = controller.progressTotal - controller.progress;
   const sites = getSitesInRoom(controller.room);
   const buildRemain = _.sum(sites, (s) => s.progressTotal - s.progress);
+  const eta = Math.round((longUpgradeActualRate > 0 ? upgradeRemain / longUpgradeActualRate * (Memory.msPerTick || 0) / 36e5 : 0) * 100) / 100;
   showSummary([
     `energy  : ${controller.room.energyAvailable} / ${controller.room.energyCapacityAvailable}`,
     `bucket  : ${Game.cpu.bucket?.toLocaleString()}`,
-    `progress:${(controller.progressTotal - controller.progress).toLocaleString()}`,
-    `upgrade : ${shortUpgradeRate.toFixed(2)}/t (${Math.round(shortUpgradeRate / income * 100)}%) ETA ${longUpgradeRate > 0 ? `${Memory.msPerTick ? `${(upgradeRemain / longUpgradeRate * Memory.msPerTick / 36e5).toFixed(2)}h (${longUpgradeRate.toFixed(2)}/t)` : ""}` : "-"}`,
-    longBuildRate > 0 ? `build : ${shortBuildRate.toFixed(2)}/t (${Math.round(shortBuildRate / income * 100)}%) ETA ${longBuildRate > 0 ? `${Memory.msPerTick ? `${(buildRemain / longBuildRate * Memory.msPerTick / 36e5).toFixed(2)}h (${longBuildRate.toFixed(2)}/t)` : ""}` : "-"}` : void 0,
+    `progress:${upgradeRemain.toLocaleString()} (${eta.toLocaleString()}h)`,
+    `upgrade : ${longUpgradeActualRate.toFixed(2)}/t (${Math.round(longUpgradeActualRate / income * 100)}%) ${longUpgradeSpentRate.toFixed(2)}/t (${Math.round(longUpgradeSpentRate / income * 100)}%) (${(longUpgradeActualRate / longUpgradeSpentRate).toFixed(2)}\u500D)`,
+    longBuildRate > 0 ? `build : ${longBuildRate.toFixed(2)}/t (${Math.round(longBuildRate / income * 100)}%) ETA ${longBuildRate > 0 ? `${Memory.msPerTick ? `${(buildRemain / longBuildRate * Memory.msPerTick / 36e5).toFixed(2)}h (${longBuildRate.toFixed(2)}/t)` : ""}` : "-"}` : void 0,
     `tick    : ${Memory.msPerTick ? `${(Memory.msPerTick / 1e3).toFixed(2)}s (${Math.round(36e5 / Memory.msPerTick).toLocaleString()}/h)` : "-"}`
   ]);
   const { harvester = [], carrier = [], upgradeHauler = [], upgrader = [] } = getCreepsInRoom(controller.room);
@@ -3683,15 +3683,20 @@ function updateEventAnalysis(room) {
   if (!memory.analysis) {
     memory.analysis = {};
   }
-  if (!Array.isArray(memory.analysis.upgradePerTick)) {
-    memory.analysis.upgradePerTick = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  if (!Array.isArray(memory.analysis.upgradeSpentPerTick)) {
+    memory.analysis.upgradeSpentPerTick = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  }
+  if (!Array.isArray(memory.analysis.upgradeActualPerTick)) {
+    memory.analysis.upgradeActualPerTick = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   }
   if (!Array.isArray(memory.analysis.buildPerTick)) {
     memory.analysis.buildPerTick = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   }
   if (Game.time % ANALYSIS_UNIT === 0) {
-    memory.analysis.upgradePerTick.shift();
-    memory.analysis.upgradePerTick.push(0);
+    memory.analysis.upgradeSpentPerTick.shift();
+    memory.analysis.upgradeSpentPerTick.push(0);
+    memory.analysis.upgradeActualPerTick.shift();
+    memory.analysis.upgradeActualPerTick.push(0);
     memory.analysis.buildPerTick.shift();
     memory.analysis.buildPerTick.push(0);
   }
@@ -3705,7 +3710,8 @@ function updateEventAnalysis(room) {
           a[EVENT_REPAIR] += c.data.energySpent;
           break;
         case EVENT_UPGRADE_CONTROLLER:
-          a[EVENT_UPGRADE_CONTROLLER] += c.data.energySpent;
+          a[EVENT_UPGRADE_CONTROLLER].spent += c.data.energySpent;
+          a[EVENT_UPGRADE_CONTROLLER].actual += c.data.amount;
           break;
         default:
           break;
@@ -3721,13 +3727,17 @@ function updateEventAnalysis(room) {
       [EVENT_HEAL]: 0,
       [EVENT_REPAIR]: 0,
       [EVENT_RESERVE_CONTROLLER]: 0,
-      [EVENT_UPGRADE_CONTROLLER]: 0,
+      [EVENT_UPGRADE_CONTROLLER]: {
+        spent: 0,
+        actual: 0
+      },
       [EVENT_EXIT]: 0,
       [EVENT_POWER]: 0,
       [EVENT_TRANSFER]: 0
     }
   );
-  memory.analysis.upgradePerTick[memory.analysis.upgradePerTick.length - 1] += spent[EVENT_UPGRADE_CONTROLLER];
+  memory.analysis.upgradeSpentPerTick[memory.analysis.upgradeSpentPerTick.length - 1] += spent[EVENT_UPGRADE_CONTROLLER].spent;
+  memory.analysis.upgradeActualPerTick[memory.analysis.upgradeActualPerTick.length - 1] += spent[EVENT_UPGRADE_CONTROLLER].actual;
   memory.analysis.buildPerTick[memory.analysis.buildPerTick.length - 1] += spent[EVENT_REPAIR] + spent[EVENT_BUILD];
 }
 function getUpgraderBody(room) {
