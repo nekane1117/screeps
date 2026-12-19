@@ -41,19 +41,20 @@ const behavior: CreepBehavior = (creep: Creeps) => {
     }
   }
   // upgradeController
-  creep.memory.worked = creep.upgradeController(controller);
+  if (!creep.pos.isNearTo(controller)) {
+    moveMeTo(controller);
+  }
+  if (creep.pos.inRangeTo(controller, 3)) {
+    creep.memory.worked = creep.upgradeController(controller);
+  }
 
   switch (creep.memory.worked) {
     // 資源不足
     case ERR_NOT_ENOUGH_RESOURCES:
       changeMode(creep, "G");
       break;
-    case ERR_NOT_IN_RANGE:
-      if (creep.memory.mode === "W") {
-        moveMeTo(controller, { range: 3 });
-      }
-      break;
     // 有りえない系
+    case ERR_NOT_IN_RANGE:
     case ERR_NOT_OWNER:
     case ERR_INVALID_TARGET:
     case ERR_NO_BODYPART:
@@ -77,7 +78,9 @@ const behavior: CreepBehavior = (creep: Creeps) => {
       case ERR_INVALID_TARGET: // 対象が変
         creep.memory.storeId = undefined;
         break;
-
+      case ERR_NO_PATH:
+        creep.memory.storeId = findStore(creep, true)?.id;
+        break;
       // 満タンまで取った
       case ERR_FULL:
         changeMode(creep, "W");
@@ -206,7 +209,7 @@ const SIGN = "Please see github nekane1117/screeps";
  * - 周囲にコンテナが存在しないときはnull
  * - 存在するが空の時はundefined
  */
-function findStore(u: Upgrader) {
+function findStore(u: Upgrader, byPath = false) {
   const { container = [], link: links = [] } = findMyStructures(u.room);
   const memory: Readonly<UpgraderMemory> = u.memory;
 
@@ -227,17 +230,11 @@ function findStore(u: Upgrader) {
     const filled = exists.filter((c) => c.store.energy > CARRY_CAPACITY);
     if (filled.length > 0) {
       // リンクを優先的に取る
-      return _(filled)
-        .sortBy((c) => {
-          switch (c.structureType) {
-            case "link":
-              return 0;
-
-            default:
-              return 1;
-          }
-        })
-        .first();
+      if (byPath) {
+        return u.pos.findClosestByPath(filled);
+      } else {
+        return u.pos.findClosestByRange(filled);
+      }
     } else {
       // 空のときはundefinedを返す
       return undefined;

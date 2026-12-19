@@ -2819,18 +2819,19 @@ var behavior17 = (creep) => {
       console.log(`${creep.name}:${RETURN_CODE_DECODER[signed.toString()]}`);
     }
   }
-  creep.memory.worked = creep.upgradeController(controller);
+  if (!creep.pos.isNearTo(controller)) {
+    moveMeTo(controller);
+  }
+  if (creep.pos.inRangeTo(controller, 3)) {
+    creep.memory.worked = creep.upgradeController(controller);
+  }
   switch (creep.memory.worked) {
     // 資源不足
     case ERR_NOT_ENOUGH_RESOURCES:
       changeMode(creep, "G");
       break;
-    case ERR_NOT_IN_RANGE:
-      if (creep.memory.mode === "W") {
-        moveMeTo(controller, { range: 3 });
-      }
-      break;
     // 有りえない系
+    case ERR_NOT_IN_RANGE:
     case ERR_NOT_OWNER:
     case ERR_INVALID_TARGET:
     case ERR_NO_BODYPART:
@@ -2850,6 +2851,9 @@ var behavior17 = (creep) => {
     switch (creep.memory.collected) {
       case ERR_INVALID_TARGET:
         creep.memory.storeId = void 0;
+        break;
+      case ERR_NO_PATH:
+        creep.memory.storeId = findStore(creep, true)?.id;
         break;
       // 満タンまで取った
       case ERR_FULL:
@@ -2945,7 +2949,7 @@ function boost3(creep) {
   return result;
 }
 var SIGN = "Please see github nekane1117/screeps";
-function findStore(u) {
+function findStore(u, byPath = false) {
   const { container = [], link: links = [] } = findMyStructures(u.room);
   const memory = u.memory;
   const storage = memory.storeId && Game.getObjectById(memory.storeId);
@@ -2956,14 +2960,11 @@ function findStore(u) {
   if (exists.length > 0) {
     const filled = exists.filter((c) => c.store.energy > CARRY_CAPACITY);
     if (filled.length > 0) {
-      return _(filled).sortBy((c) => {
-        switch (c.structureType) {
-          case "link":
-            return 0;
-          default:
-            return 1;
-        }
-      }).first();
+      if (byPath) {
+        return u.pos.findClosestByPath(filled);
+      } else {
+        return u.pos.findClosestByRange(filled);
+      }
     } else {
       return void 0;
     }
