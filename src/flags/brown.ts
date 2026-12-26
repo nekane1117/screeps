@@ -53,4 +53,4 @@ export default function behavior(flag: Flag) {
   });
 }
 
-const DISMANTLER_BODY_UNIT = [WORK, WORK, WORK, WORK, MOVE, CARRY];
+const DISMANTLER_BODY_UNIT = [WORK, MOVE, WORK, MOVE, WORK, MOVE, WORK, MOVE, CARRY, MOVE];
