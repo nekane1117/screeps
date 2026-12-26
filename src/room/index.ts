@@ -97,7 +97,7 @@ export function roomBehavior(room: Room) {
   }
 
   // sourceがあるとき
-  room.find(FIND_SOURCES).forEach(sourceBehavior);
+  logUsage("sourceBehavior", () => room.find(FIND_SOURCES).forEach(sourceBehavior));
 
   //#region updateRoadMap
   logUsage("updateRoadMap", () => updateRoadMap(room));
@@ -436,6 +436,18 @@ function updateRoadMap(room: Room) {
   room.memory.staticRoad?.map((s) => {
     room.memory.roadMap[s.y * 50 + s.x] = 10;
   });
+
+  const mainSpawn = getMainSpawn(room);
+  if (mainSpawn) {
+    STATIC_STRUCTURES.forEach(({ dy, dx, structureType }) => {
+      const idx = (mainSpawn.pos.y + dy) * 50 + (mainSpawn.pos.x + dx);
+
+      if (structureType) {
+        // 建物を建てるところには道を敷かない
+        delete room.memory.roadMap[idx];
+      }
+    });
+  }
 }
 
 const STATIC_STRUCTURES = [
