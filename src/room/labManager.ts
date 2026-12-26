@@ -1,6 +1,6 @@
 import { LAB_STRATEGY, REVERSE_REACTIONS, TRANSFER_THRESHOLD } from "../constants";
 import { getCreepsInRoom } from "../utils/creep";
-import { getLabs, getSitesInRoom, getSpawnsInRoom, isCompound } from "../utils";
+import { getLabs, getSitesInRoom, getSpawnsInRoom } from "../utils";
 import { getRoomResouces } from "../utils/common";
 
 export default function behavior(labs: StructureLab[], mineral: Mineral) {
@@ -53,21 +53,11 @@ export default function behavior(labs: StructureLab[], mineral: Mineral) {
     return Object.assign(lab, { memory }) as StructureLab & { memory: LabMemory };
   });
   // モードが違うときと1500tickに1回くらい更新する
-  if (Game.time % (CREEP_LIFE_TIME / 3) === 0) {
+  if (!room.memory.labMode || Game.time % (CREEP_LIFE_TIME / 3) === 0) {
     room.memory.labMode = checkMode(room);
-    const finalProducts = _.clone(LAB_STRATEGY[room.memory.labMode]);
-    if (!finalProducts) {
-      console.log("strategy is not defined: " + room.memory.labMode);
-      return ERR_INVALID_ARGS;
-    }
 
-    const strategy = _(generateStrategy(room, [finalProducts]).reverse())
-      .uniq()
-      .run();
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    delete (room.memory as any).labStrategy;
-
+    const strategy = _(generateStrategy(room)).uniq().run();
+    console.log(`${room.name}'s new strategy is [${strategy.join(",")}]`);
     // メモリを埋め込んだLABの情報を作る
     labWithMemory.forEach((lab, i) => {
       lab.memory.expectedType = strategy[i];
@@ -162,41 +152,42 @@ function isBoosted(creeps: Creeps[]) {
   );
 }
 
-function generateStrategy(room: Room, strategy: AllMinerals[]): AllMinerals[] {
-  const last = _.last(strategy);
+function generateStrategy(room: Room): AllMinerals[] {
+  // 戦略のシャローコピーを取得（変なものを入れるとフォールバックとしてupgraderで動く）
+  let strategy = [...(LAB_STRATEGY[room.memory.labMode] || LAB_STRATEGY.upgrader!)];
 
-  // 末尾が取れないのはなんか変なのでいったん返す
-  if (!last) {
-    return strategy;
-  }
+  // ラボを取得
+  const labs = getLabs(room);
 
+  // 部屋全体のリソースを取得
   const roomResouces = getRoomResouces(room);
 
-  // 足りてるときはそのまま返す
-  if ((roomResouces[last] || 0) >= 1000) {
-    return strategy;
+  for (let i = labs.size() - 1; i < strategy.length; i++) {
+    const target = strategy[i];
+    // 自分が十分にある場合は素材を消す
+    if ((roomResouces[target] || 0) >= TRANSFER_THRESHOLD) {
+      const parents: AllMinerals[] = REVERSE_REACTIONS[target] || [];
+      let removed = 0;
+      strategy = strategy.filter((mineral, mi) => {
+        // 自分より左側にある素材
+        if (mi < i && parents.includes(mineral)) {
+          // 個数が減る分カーソルをずらす
+          removed++;
+          return false;
+        } else {
+          return true;
+        }
+      });
+      i -= removed;
+    }
+
+    // ラボより少なくなったら終わり
+    if (strategy.length <= labs.size()) {
+      break;
+    }
   }
 
-  const reverseReactions = REVERSE_REACTIONS[last];
-
-  // 逆反応が取れないのは原料なのでそのまま返す
-  if (!reverseReactions) {
-    return strategy;
-  }
-
-  const [left, right] = reverseReactions;
-  if (!isCompound(left) && !isCompound(right)) {
-    // 両方原料まで行っちゃったときはそれで終わる
-    return strategy.concat(right, left);
-  }
-  const labs = getLabs(room);
-  // Gで3ラボが3この時はスタックしちゃうので特殊処理を入れる
-  if (labs.size() <= 3 && (roomResouces[left] || 0) >= 1000 && (roomResouces[right] || 0) < 1000) {
-    // 左が足りてて右が足らないとき左を足さない
-    return generateStrategy(room, strategy.concat(right));
-  }
-
-  return generateStrategy(room, generateStrategy(room, strategy.concat(right)).concat(left));
+  return strategy;
 }
 
 export function getManagerBody(room: Room): BodyPartConstant[] {

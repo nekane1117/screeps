@@ -5,52 +5,52 @@ var MY_NAME = "Nekane";
 var STORAGE_ENERGY_RESERVE = 5e4;
 var TRANSFER_THRESHOLD = 1e3;
 var LAB_STRATEGY = {
-  builder: RESOURCE_CATALYZED_LEMERGIUM_ACID,
-  mineralHarvester: RESOURCE_CATALYZED_UTRIUM_ALKALIDE,
-  upgrader: RESOURCE_CATALYZED_GHODIUM_ACID
+  builder: ["L", "H", "LH", "H", "O", "OH", "LH2O", "X", "XLH2O", "X", "XUHO2", "X", "XGH2O"],
+  mineralHarvester: ["U", "O", "UO", "H", "O", "OH", "UHO2", "X", "XUHO2", "X", "XLH2O", "X", "XGH2O"],
+  upgrader: ["Z", "K", "ZK", "U", "L", "UL", "G", "H", "GH", "GH2O", "X", "XGH2O", "X", "XLH2O", "X", "XUHO2"]
 };
 var REVERSE_REACTIONS = {
-  GH: ["G", "H"],
-  GO: ["G", "O"],
-  GH2O: ["GH", "OH"],
-  XGH2O: ["GH2O", "X"],
-  XGHO2: ["GHO2", "X"],
-  GHO2: ["GO", "OH"],
-  KH: ["H", "K"],
-  LH: ["H", "L"],
-  OH: ["H", "O"],
-  UH: ["H", "U"],
-  ZH: ["H", "Z"],
-  KO: ["K", "O"],
-  ZK: ["K", "Z"],
-  KH2O: ["KH", "OH"],
-  XKH2O: ["KH2O", "X"],
-  XKHO2: ["KHO2", "X"],
-  KHO2: ["KO", "OH"],
-  LO: ["L", "O"],
-  UL: ["L", "U"],
-  LH2O: ["LH", "OH"],
-  XLH2O: ["LH2O", "X"],
-  XLHO2: ["LHO2", "X"],
-  LHO2: ["LO", "OH"],
-  UO: ["O", "U"],
-  ZO: ["O", "Z"],
-  UH2O: ["UH", "OH"],
-  UHO2: ["UO", "OH"],
-  ZH2O: ["ZH", "OH"],
-  ZHO2: ["ZO", "OH"],
-  XUH2O: ["UH2O", "X"],
-  XUHO2: ["UHO2", "X"],
   G: ["UL", "ZK"],
-  XZH2O: ["X", "ZH2O"],
-  XZHO2: ["X", "ZHO2"],
+  GH: ["G", "H"],
+  GH2O: ["GH", "OH"],
+  GHO2: ["GO", "OH"],
+  GO: ["G", "O"],
   H: void 0,
   K: void 0,
+  KH: ["H", "K"],
+  KH2O: ["KH", "OH"],
+  KHO2: ["KO", "OH"],
+  KO: ["K", "O"],
   L: void 0,
+  LH: ["H", "L"],
+  LH2O: ["LH", "OH"],
+  LHO2: ["LO", "OH"],
+  LO: ["L", "O"],
   O: void 0,
+  OH: ["H", "O"],
   U: void 0,
+  UH: ["H", "U"],
+  UH2O: ["UH", "OH"],
+  UHO2: ["UO", "OH"],
+  UL: ["L", "U"],
+  UO: ["O", "U"],
   X: void 0,
-  Z: void 0
+  XGH2O: ["GH2O", "X"],
+  XGHO2: ["GHO2", "X"],
+  XKH2O: ["KH2O", "X"],
+  XKHO2: ["KHO2", "X"],
+  XLH2O: ["LH2O", "X"],
+  XLHO2: ["LHO2", "X"],
+  XUH2O: ["UH2O", "X"],
+  XUHO2: ["UHO2", "X"],
+  XZH2O: ["X", "ZH2O"],
+  XZHO2: ["X", "ZHO2"],
+  Z: void 0,
+  ZH: ["H", "Z"],
+  ZH2O: ["ZH", "OH"],
+  ZHO2: ["ZO", "OH"],
+  ZK: ["K", "Z"],
+  ZO: ["O", "Z"]
 };
 var ROAD_DECAY_AMOUNT_SWAMP = 500;
 var ROAD_DECAY_AMOUNT_WALL = 15e3;
@@ -3093,15 +3093,10 @@ function behavior19(labs, mineral) {
     const memory = lab.room.memory.labs?.[lab.id] || (lab.room.memory.labs[lab.id] = { expectedType: void 0 });
     return Object.assign(lab, { memory });
   });
-  if (Game.time % (CREEP_LIFE_TIME / 3) === 0) {
+  if (!room.memory.labMode || Game.time % (CREEP_LIFE_TIME / 3) === 0) {
     room.memory.labMode = checkMode2(room);
-    const finalProducts = _.clone(LAB_STRATEGY[room.memory.labMode]);
-    if (!finalProducts) {
-      console.log("strategy is not defined: " + room.memory.labMode);
-      return ERR_INVALID_ARGS;
-    }
-    const strategy = _(generateStrategy(room, [finalProducts]).reverse()).uniq().run();
-    delete room.memory.labStrategy;
+    const strategy = _(generateStrategy(room)).uniq().run();
+    console.log(`${room.name}'s new strategy is [${strategy.join(",")}]`);
     labWithMemory.forEach((lab, i) => {
       lab.memory.expectedType = strategy[i];
     });
@@ -3166,28 +3161,30 @@ function isBoosted2(creeps) {
     }).every((b) => !!b.boost)
   );
 }
-function generateStrategy(room, strategy) {
-  const last = _.last(strategy);
-  if (!last) {
-    return strategy;
-  }
-  const roomResouces = getRoomResouces(room);
-  if ((roomResouces[last] || 0) >= 1e3) {
-    return strategy;
-  }
-  const reverseReactions = REVERSE_REACTIONS[last];
-  if (!reverseReactions) {
-    return strategy;
-  }
-  const [left, right] = reverseReactions;
-  if (!isCompound(left) && !isCompound(right)) {
-    return strategy.concat(right, left);
-  }
+function generateStrategy(room) {
+  let strategy = [...LAB_STRATEGY[room.memory.labMode] || LAB_STRATEGY.upgrader];
   const labs = getLabs(room);
-  if (labs.size() <= 3 && (roomResouces[left] || 0) >= 1e3 && (roomResouces[right] || 0) < 1e3) {
-    return generateStrategy(room, strategy.concat(right));
+  const roomResouces = getRoomResouces(room);
+  for (let i = labs.size() - 1; i < strategy.length; i++) {
+    const target = strategy[i];
+    if ((roomResouces[target] || 0) >= TRANSFER_THRESHOLD) {
+      const parents = REVERSE_REACTIONS[target] || [];
+      let removed = 0;
+      strategy = strategy.filter((mineral, mi) => {
+        if (mi < i && parents.includes(mineral)) {
+          removed++;
+          return false;
+        } else {
+          return true;
+        }
+      });
+      i -= removed;
+    }
+    if (strategy.length <= labs.size()) {
+      break;
+    }
   }
-  return generateStrategy(room, generateStrategy(room, strategy.concat(right)).concat(left));
+  return strategy;
 }
 function getManagerBody(room) {
   const safetyFactor = 2;
