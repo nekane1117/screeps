@@ -17,8 +17,6 @@ module.exports.loop = function () {
     Memory.do = false;
   }
 
-  Game.cpu.generatePixel();
-
   if (!Memory.do) {
     console.log(`end bucket不足(${Game.cpu.bucket}) usage : ${Game.cpu.getUsed()}`);
     return;
