@@ -173,7 +173,7 @@ function generateStrategy(room: Room, strategy: AllMinerals[]): AllMinerals[] {
   const roomResouces = getRoomResouces(room);
 
   // 足りてるときはそのまま返す
-  if ((roomResouces[last] || 0) > 1000) {
+  if ((roomResouces[last] || 0) >= 1000) {
     return strategy;
   }
 
