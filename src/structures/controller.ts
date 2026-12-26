@@ -53,7 +53,7 @@ const behavior: StructureBehavior = (controller: Structure) => {
     longBuildRate > 0
       ? `build : ${longBuildRate.toFixed(2)}/t (${Math.round((longBuildRate / income) * 100)}%) ETA ${longBuildRate > 0 ? `${Memory.msPerTick ? `${(((buildRemain / longBuildRate) * Memory.msPerTick) / 3600000).toFixed(2)}h (${longBuildRate.toFixed(2)}/t)` : ""}` : "-"}`
       : undefined,
-    `tick    : ${Memory.msPerTick ? `${(Memory.msPerTick / 1000).toFixed(2)}s (${Math.round(3600000 / Memory.msPerTick).toLocaleString()}/h)` : "-"}`,
+    `tick    : ${Memory.msPerTick ? `${(Memory.msPerTick / 1000).toFixed(2)}s (${Math.round(3600000 / Memory.msPerTick).toLocaleString()}/h)` : "-"} : ${Game.time % 500}/500t`,
   ]);
 
   const { harvester = [], carrier = [], upgradeHauler = [], upgrader = [] } = getCreepsInRoom(controller.room);

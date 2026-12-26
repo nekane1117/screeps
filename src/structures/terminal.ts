@@ -28,7 +28,7 @@ export default function behaviors(t: Structure) {
     }
     // #endregion 共有 #################################################################################
 
-    // bucketが500を切ってるときは何もしない
+    // bucketが5000を切ってるときは何もしない
     if (Game.cpu.bucket < 5000) {
       return OK;
     }
@@ -84,17 +84,6 @@ function getAveragePrice(resourceType: MarketResourceConstant): number | undefin
   const price = volume > 0 ? _.sum(history, (h) => h.avgPrice * h.volume) / volume : undefined;
   priceCache[resourceType] = { date: currentDate, price };
   return price;
-}
-
-/**
- * 1単位あたりの輸送エネルギーをクレジット換算したもの
- */
-function getEnergyCostPerUnit(order: Order, roomName: string) {
-  if (!order.roomName) {
-    return 0;
-  }
-  const energyPrice = getAveragePrice(RESOURCE_ENERGY) || 0;
-  return (Game.market.calcTransactionCost(TRANSFER_THRESHOLD, roomName, order.roomName) / TRANSFER_THRESHOLD) * energyPrice;
 }
 
 const BUY_TARGET = [RESOURCE_CATALYST, RESOURCE_HYDROGEN, RESOURCE_OXYGEN, RESOURCE_LEMERGIUM, RESOURCE_UTRIUM, RESOURCE_KEANIUM, RESOURCE_ZYNTHIUM];
@@ -217,16 +206,14 @@ function monitorMarket(terminal: TerminalWithMemory) {
       }),
     )
       .filter((o) => o.remainingAmount > 0)
-      .map((o) => ({ order: o, effectivePrice: o.price + getEnergyCostPerUnit(o, terminal.room.name) }))
-      // 輸送費込みで購入倍率より高いものは買わない
-      .filter((o) => o.effectivePrice <= avgPrice * buyFactor)
-      .sortBy((o) => o.effectivePrice)
-      .first()?.order;
+      .filter((o) => o.price <= avgPrice * buyFactor)
+      .sortBy((o) => o.price)
+      .first();
 
     if (!sellOrderToBuy) {
       console.log(`terminal:${terminal.room.name} ${shortage}の手頃な売り注文なし(相場:${_.round(avgPrice, 3)} * ${buyFactor})`);
       // もう少し高いものも買うようにするいったん上限なし
-      setFactor(terminal, shortage, Math.round(buyFactor * 1.1 * 100) / 100, ORDER_BUY);
+      setFactor(terminal, shortage, buyFactor * 1.1, ORDER_BUY);
       return ERR_NOT_FOUND;
     }
 
@@ -242,7 +229,7 @@ function monitorMarket(terminal: TerminalWithMemory) {
     );
     if (dealResult === OK) {
       // 買えたらいったんちょっと下げる
-      setFactor(terminal, shortage, Math.round(Math.max(1, buyFactor * 0.5) * 100) / 100, ORDER_BUY);
+      setFactor(terminal, shortage, buyFactor * 0.5, ORDER_BUY);
       memory.reserved = {
         orderId: sellOrderToBuy.id,
         type: ORDER_BUY,
@@ -281,26 +268,25 @@ function monitorMarket(terminal: TerminalWithMemory) {
       .filter((o) => {
         return o.remainingAmount > 0;
       })
-      .map((o) => ({ order: o, effectivePrice: o.price - getEnergyCostPerUnit(o, terminal.room.name) }))
       // 輸送費を引いて売却倍率より安すぎるものには売らない
-      .filter((o) => o.effectivePrice >= avgPrice * sellFactor)
+      .filter((o) => o.price >= avgPrice * sellFactor)
       .sortBy((o) => {
         // 一番高く売れるやつ
-        return -o.effectivePrice;
+        return -o.price;
       })
-      .first()?.order;
+      .first();
 
     if (!buyOrderToSell) {
       console.log(`terminal:${terminal.room.name} ${target}の手頃な買い注文なし(相場:${_.round(avgPrice, 3)} * ${sellFactor})`);
       // 見つからなければもう少し安くても売るようにする
-      setFactor(terminal, target, Math.round(sellFactor * 0.9 * 100) / 100, ORDER_SELL);
+      setFactor(terminal, target, sellFactor * 0.9, ORDER_SELL);
       return ERR_NOT_FOUND;
     }
     // 処理前のクレジット
     const dealResult = Game.market.deal(buyOrderToSell.id, Math.min(TRANSFER_THRESHOLD, buyOrderToSell.remainingAmount), terminal.room.name);
     if (dealResult === OK) {
       // 売れたらまたちょっと高いものも探す
-      setFactor(terminal, target, Math.round(Math.min(1, sellFactor * 2) * 100) / 100, ORDER_SELL);
+      setFactor(terminal, target, sellFactor * 2, ORDER_SELL);
       // 購入予約に登録
       memory.reserved = {
         time: Game.time,
