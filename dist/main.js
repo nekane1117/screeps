@@ -3155,7 +3155,7 @@ function checkMode2(room) {
       if (!left || !right) {
         return false;
       }
-      return (allResources[resource] || 0 < TRANSFER_THRESHOLD) && (allResources[left] || 0) > TRANSFER_THRESHOLD / 10 && (allResources[right] || 0) > TRANSFER_THRESHOLD / 10;
+      return (allResources[resource] || 0) < TRANSFER_THRESHOLD && (allResources[left] || 0) >= TRANSFER_THRESHOLD / 10 && (allResources[right] || 0) >= TRANSFER_THRESHOLD / 10;
     })?.role || "upgrader";
   }
 }

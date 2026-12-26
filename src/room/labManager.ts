@@ -139,9 +139,9 @@ function checkMode(room: Room) {
         }
         // リソースが不足していて材料があるもの
         return (
-          (allResources[resource] || 0 < TRANSFER_THRESHOLD) &&
-          (allResources[left] || 0) > TRANSFER_THRESHOLD / 10 &&
-          (allResources[right] || 0) > TRANSFER_THRESHOLD / 10
+          (allResources[resource] || 0) < TRANSFER_THRESHOLD &&
+          (allResources[left] || 0) >= TRANSFER_THRESHOLD / 10 &&
+          (allResources[right] || 0) >= TRANSFER_THRESHOLD / 10
         );
       })?.role || "upgrader"
     );
