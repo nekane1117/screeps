@@ -53,6 +53,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
       creep.memory.buildingId = undefined;
       creep.memory.storeId = undefined;
       creep.memory.transferId = undefined;
+      creep.memory.repairId = undefined;
       creep.say(creep.memory.mode);
     }
   };

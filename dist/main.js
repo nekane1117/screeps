@@ -683,7 +683,7 @@ function behavior(flag) {
     }
   });
 }
-var DISMANTLER_BODY_UNIT = [WORK, WORK, WORK, WORK, MOVE, CARRY];
+var DISMANTLER_BODY_UNIT = [WORK, MOVE, WORK, MOVE, WORK, MOVE, WORK, MOVE, CARRY, MOVE];
 
 // src/flags/orange.ts
 function behavior2(flag) {
@@ -1162,6 +1162,7 @@ var behavior7 = (creep) => {
       creep.memory.buildingId = void 0;
       creep.memory.storeId = void 0;
       creep.memory.transferId = void 0;
+      creep.memory.repairId = void 0;
       creep.say(creep.memory.mode);
     }
   };
@@ -2072,13 +2073,6 @@ function getAveragePrice(resourceType) {
   priceCache[resourceType] = { date: currentDate, price };
   return price;
 }
-function getEnergyCostPerUnit(order, roomName) {
-  if (!order.roomName) {
-    return 0;
-  }
-  const energyPrice = getAveragePrice(RESOURCE_ENERGY) || 0;
-  return Game.market.calcTransactionCost(TRANSFER_THRESHOLD, roomName, order.roomName) / TRANSFER_THRESHOLD * energyPrice;
-}
 var BUY_TARGET = [RESOURCE_CATALYST, RESOURCE_HYDROGEN, RESOURCE_OXYGEN, RESOURCE_LEMERGIUM, RESOURCE_UTRIUM, RESOURCE_KEANIUM, RESOURCE_ZYNTHIUM];
 var SELL_TARGETS = [
   ...BUY_TARGET,
@@ -2161,10 +2155,10 @@ function monitorMarket(terminal) {
         resourceType: shortage,
         type: ORDER_SELL
       })
-    ).filter((o) => o.remainingAmount > 0).map((o) => ({ order: o, effectivePrice: o.price + getEnergyCostPerUnit(o, terminal.room.name) })).filter((o) => o.effectivePrice <= avgPrice * buyFactor).sortBy((o) => o.effectivePrice).first()?.order;
+    ).filter((o) => o.remainingAmount > 0).filter((o) => o.price <= avgPrice * buyFactor).sortBy((o) => o.price).first();
     if (!sellOrderToBuy) {
       console.log(`terminal:${terminal.room.name} ${shortage}\u306E\u624B\u9803\u306A\u58F2\u308A\u6CE8\u6587\u306A\u3057(\u76F8\u5834:${_.round(avgPrice, 3)} * ${buyFactor})`);
-      setFactor(terminal, shortage, Math.round(buyFactor * 1.1 * 100) / 100, ORDER_BUY);
+      setFactor(terminal, shortage, buyFactor * 1.1, ORDER_BUY);
       return ERR_NOT_FOUND;
     }
     if (memory.cache < sellOrderToBuy.price) {
@@ -2177,7 +2171,7 @@ function monitorMarket(terminal) {
       terminal.room.name
     );
     if (dealResult === OK) {
-      setFactor(terminal, shortage, Math.round(Math.max(1, buyFactor * 0.5) * 100) / 100, ORDER_BUY);
+      setFactor(terminal, shortage, buyFactor * 0.5, ORDER_BUY);
       memory.reserved = {
         orderId: sellOrderToBuy.id,
         type: ORDER_BUY,
@@ -2204,17 +2198,17 @@ function monitorMarket(terminal) {
       })
     ).filter((o) => {
       return o.remainingAmount > 0;
-    }).map((o) => ({ order: o, effectivePrice: o.price - getEnergyCostPerUnit(o, terminal.room.name) })).filter((o) => o.effectivePrice >= avgPrice * sellFactor).sortBy((o) => {
-      return -o.effectivePrice;
-    }).first()?.order;
+    }).filter((o) => o.price >= avgPrice * sellFactor).sortBy((o) => {
+      return -o.price;
+    }).first();
     if (!buyOrderToSell) {
       console.log(`terminal:${terminal.room.name} ${target}\u306E\u624B\u9803\u306A\u8CB7\u3044\u6CE8\u6587\u306A\u3057(\u76F8\u5834:${_.round(avgPrice, 3)} * ${sellFactor})`);
-      setFactor(terminal, target, Math.round(sellFactor * 0.9 * 100) / 100, ORDER_SELL);
+      setFactor(terminal, target, sellFactor * 0.9, ORDER_SELL);
       return ERR_NOT_FOUND;
     }
     const dealResult = Game.market.deal(buyOrderToSell.id, Math.min(TRANSFER_THRESHOLD, buyOrderToSell.remainingAmount), terminal.room.name);
     if (dealResult === OK) {
-      setFactor(terminal, target, Math.round(Math.min(1, sellFactor * 2) * 100) / 100, ORDER_SELL);
+      setFactor(terminal, target, sellFactor * 2, ORDER_SELL);
       memory.reserved = {
         time: Game.time,
         type: ORDER_SELL,
@@ -2801,8 +2795,32 @@ var behavior17 = (creep) => {
   if (!controller) {
     return creep.suicide();
   }
-  if ((creep.ticksToLive || Infinity) > CREEP_LIFE_TIME * 2 / 3 && boost3(creep) !== OK) {
-    return;
+  if ((creep.ticksToLive || Infinity) > CREEP_LIFE_TIME * 2 / 3) {
+    const boosted = boost3(creep);
+    switch (boosted) {
+      // そのまま続きの処理をする系
+      case ERR_NOT_OWNER:
+      // 自分のlabじゃない(ありえないはず)
+      case ERR_NOT_FOUND:
+      // 対象のbodyがない
+      case ERR_NOT_ENOUGH_RESOURCES:
+      // ミネラルが足らない(たぶんすぐにはたまらないのでスルー)
+      case ERR_INVALID_TARGET:
+      // 対象が変は無視
+      case ERR_RCL_NOT_ENOUGH:
+        break;
+      // 待つ系
+      case ERR_NOT_IN_RANGE:
+        return;
+      case OK:
+      default:
+        if (creep.body.filter((b) => b.type === WORK && !b.boost).length === 0) {
+          creep.memory.baseRoom = Object.values(Game.rooms).find((room) => {
+            return Game.map.getRoomLinearDistance(creep.memory.baseRoom, room.name) <= 3 && (room.controller?.level || Infinity) < 8 && getSitesInRoom(room).length === 0 && (getCreepsInRoom(room).upgrader || []).filter((u) => u.body.find((b) => b.boost)).length === 0;
+          })?.name || creep.memory.baseRoom;
+        }
+        return;
+    }
   }
   if (creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0) {
     changeMode(creep, "W");
@@ -2890,7 +2908,7 @@ var behavior17 = (creep) => {
     const { upgrader = [] } = getCreepsInRoom(creep.room);
     const workLimit = source.length * 10;
     let works = 0;
-    const excessiveUpgrader = _(upgrader).sortBy((u) => -(u.ticksToLive || Infinity)).filter((u) => {
+    const excessiveUpgrader = _(upgrader).filter((u) => u.ticksToLive !== Infinity).sortBy((u) => -(u.ticksToLive || Infinity)).filter((u) => {
       const result = u.store.energy === 0 && works >= workLimit;
       works += u.getActiveBodyparts(WORK);
       return result;
@@ -2924,27 +2942,30 @@ var changeMode = (creep, mode) => {
 };
 var BOOSTS3 = [RESOURCE_CATALYZED_GHODIUM_ACID, RESOURCE_GHODIUM_ACID, RESOURCE_GHODIUM_HYDRIDE];
 function boost3(creep) {
-  const minBoosted = _(creep.body.filter((b) => b.type === WORK)).min((b) => (b.boost || "").length).boost;
-  if (minBoosted === RESOURCE_CATALYZED_GHODIUM_ACID || minBoosted === RESOURCE_GHODIUM_ACID) {
-    return OK;
+  const bodyCount = creep.body.filter((b) => b.type === WORK && !b.boost).length;
+  if (bodyCount === 0) {
+    return ERR_NOT_FOUND;
   }
-  const labs = getLabs(creep.room);
-  const target = labs.filter((l) => {
-    return l.memory.expectedType && BOOSTS3.includes(l.memory.expectedType) && l.store.getUsedCapacity(l.memory.expectedType) > LAB_BOOST_MINERAL;
-  }).sort((l) => {
-    const idx = l.memory.expectedType && BOOSTS3.findIndex((b) => b === l.memory.expectedType) || -1;
-    if (idx > 0) {
-      return idx;
-    } else {
-      return Infinity;
-    }
-  }).run()?.[0];
-  if (!target) {
-    return OK;
+  const labs = getLabs(creep.room).reduce(
+    (labs2, l) => {
+      if (l.mineralType) {
+        labs2[l.mineralType] = l;
+      }
+      return labs2;
+    },
+    {}
+  );
+  const lab = _(BOOSTS3).map((m) => {
+    return labs[m];
+  }).compact().find((l) => {
+    return l.mineralType && l.store.energy >= bodyCount * LAB_BOOST_ENERGY && l.store[l.mineralType] >= bodyCount * LAB_BOOST_MINERAL;
+  });
+  if (!lab) {
+    return ERR_NOT_ENOUGH_RESOURCES;
   }
-  const result = target.boostCreep(creep);
+  const result = lab.boostCreep(creep);
   if (result === ERR_NOT_IN_RANGE) {
-    customMove(creep, target);
+    customMove(creep, lab);
   }
   return result;
 }
@@ -3151,7 +3172,7 @@ function generateStrategy(room, strategy) {
     return strategy;
   }
   const roomResouces = getRoomResouces(room);
-  if ((roomResouces[last] || 0) > 1e3) {
+  if ((roomResouces[last] || 0) >= 1e3) {
     return strategy;
   }
   const reverseReactions = REVERSE_REACTIONS[last];
@@ -3249,7 +3270,7 @@ function roomBehavior(room) {
       font: 0.25
     });
   }
-  room.find(FIND_SOURCES).forEach(behaviors);
+  logUsage("sourceBehavior", () => room.find(FIND_SOURCES).forEach(behaviors));
   logUsage("updateRoadMap", () => updateRoadMap(room));
   logUsage("labManager", () => {
     const { lab } = findMyStructures(room);
@@ -3481,6 +3502,15 @@ function updateRoadMap(room) {
   room.memory.staticRoad?.map((s) => {
     room.memory.roadMap[s.y * 50 + s.x] = 10;
   });
+  const mainSpawn = getMainSpawn(room);
+  if (mainSpawn) {
+    STATIC_STRUCTURES.forEach(({ dy, dx, structureType }) => {
+      const idx = (mainSpawn.pos.y + dy) * 50 + (mainSpawn.pos.x + dx);
+      if (structureType) {
+        delete room.memory.roadMap[idx];
+      }
+    });
+  }
 }
 var STATIC_STRUCTURES = [
   { dy: -2, dx: 2, structureType: void 0 },
@@ -3612,7 +3642,7 @@ var behavior20 = (controller) => {
     `progress:${upgradeRemain.toLocaleString()} (${eta.toLocaleString()}h)`,
     `upgrade : ${longUpgradeActualRate.toFixed(2)}/t (${Math.round(longUpgradeActualRate / income * 100)}%) ${longUpgradeSpentRate.toFixed(2)}/t (${Math.round(longUpgradeSpentRate / income * 100)}%) (${(longUpgradeActualRate / longUpgradeSpentRate).toFixed(2)}\u500D)`,
     longBuildRate > 0 ? `build : ${longBuildRate.toFixed(2)}/t (${Math.round(longBuildRate / income * 100)}%) ETA ${longBuildRate > 0 ? `${Memory.msPerTick ? `${(buildRemain / longBuildRate * Memory.msPerTick / 36e5).toFixed(2)}h (${longBuildRate.toFixed(2)}/t)` : ""}` : "-"}` : void 0,
-    `tick    : ${Memory.msPerTick ? `${(Memory.msPerTick / 1e3).toFixed(2)}s (${Math.round(36e5 / Memory.msPerTick).toLocaleString()}/h)` : "-"}`
+    `tick    : ${Memory.msPerTick ? `${(Memory.msPerTick / 1e3).toFixed(2)}s (${Math.round(36e5 / Memory.msPerTick).toLocaleString()}/h)` : "-"} : ${Game.time % 500}/500t`
   ]);
   const { harvester = [], carrier = [], upgradeHauler = [], upgrader = [] } = getCreepsInRoom(controller.room);
   const mainSpawn = getMainSpawn(controller.room);
@@ -3897,7 +3927,6 @@ module.exports.loop = function() {
   } else if (Game.cpu.bucket < 100) {
     Memory.do = false;
   }
-  Game.cpu.generatePixel();
   if (!Memory.do) {
     console.log(`end bucket\u4E0D\u8DB3(${Game.cpu.bucket}) usage : ${Game.cpu.getUsed()}`);
     return;

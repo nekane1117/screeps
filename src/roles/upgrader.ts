@@ -1,5 +1,5 @@
 import { MY_NAME } from "../constants";
-import { findMyStructures, getLabs } from "../utils";
+import { findMyStructures, getLabs, getSitesInRoom } from "../utils";
 import { RETURN_CODE_DECODER, customMove, getCreepsInRoom, getMainSpawn, pickUpAll } from "../utils/creep";
 
 const behavior: CreepBehavior = (creep: Creeps) => {
@@ -17,9 +17,42 @@ const behavior: CreepBehavior = (creep: Creeps) => {
     return creep.suicide();
   }
 
-  if ((creep.ticksToLive || Infinity) > (CREEP_LIFE_TIME * 2) / 3 && boost(creep) !== OK) {
-    return;
+  // 寿命判定
+  if ((creep.ticksToLive || Infinity) > (CREEP_LIFE_TIME * 2) / 3) {
+    // ブーストしてみる
+    const boosted = boost(creep);
+    switch (boosted) {
+      // そのまま続きの処理をする系
+      case ERR_NOT_OWNER: // 自分のlabじゃない(ありえないはず)
+      case ERR_NOT_FOUND: // 対象のbodyがない
+      case ERR_NOT_ENOUGH_RESOURCES: // ミネラルが足らない(たぶんすぐにはたまらないのでスルー)
+      case ERR_INVALID_TARGET: // 対象が変は無視
+      case ERR_RCL_NOT_ENOUGH: // 部屋のレベルが足らない(ダウングレードした？)
+        break;
+      // 待つ系
+      case ERR_NOT_IN_RANGE: // 内部的に処理されるはずなので何もしないで待つ
+        return;
+      case OK:
+      default:
+        // 完全にブーストされたとき
+        if (creep.body.filter((b) => b.type === WORK && !b.boost).length === 0) {
+          creep.memory.baseRoom =
+            Object.values(Game.rooms).find((room) => {
+              // 距離が3以内で
+              // レベルが8未満で
+              // ブーストされてるアップグレーダーが居ない
+              return (
+                Game.map.getRoomLinearDistance(creep.memory.baseRoom, room.name) <= 3 &&
+                (room.controller?.level || Infinity) < 8 &&
+                getSitesInRoom(room).length === 0 &&
+                (getCreepsInRoom(room).upgrader || []).filter((u) => u.body.find((b) => b.boost)).length === 0
+              );
+            })?.name || creep.memory.baseRoom;
+        }
+        return;
+    }
   }
+
   if (creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0) {
     changeMode(creep, "W");
   } else if (creep.store.energy === 0) {
@@ -120,6 +153,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
     let works = 0;
     // 余剰なupgrader
     const excessiveUpgrader = _(upgrader)
+      .filter((u) => u.ticksToLive !== Infinity)
       .sortBy((u) => -(u.ticksToLive || Infinity))
       .filter((u) => {
         // エネルギー切れかつworkの上限workの合計が上限以上は余剰
@@ -164,38 +198,46 @@ const changeMode = (creep: Upgrader, mode: UpgraderMemory["mode"]) => {
 const BOOSTS = [RESOURCE_CATALYZED_GHODIUM_ACID, RESOURCE_GHODIUM_ACID, RESOURCE_GHODIUM_HYDRIDE];
 
 function boost(creep: Upgrader) {
-  const minBoosted = _(creep.body.filter((b) => b.type === WORK)).min((b) => (b.boost || "").length).boost;
+  const bodyCount = creep.body.filter((b) => b.type === WORK && !b.boost).length;
 
-  // 完全にboostされてるときは無視
-  if (minBoosted === RESOURCE_CATALYZED_GHODIUM_ACID || minBoosted === RESOURCE_GHODIUM_ACID) {
-    return OK;
+  if (bodyCount === 0) {
+    return ERR_NOT_FOUND;
   }
 
-  const labs = getLabs(creep.room);
-  const target = labs
-    // 型が正しくて容量があるやつだけにする
-    .filter((l) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return l.memory.expectedType && BOOSTS.includes(l.memory.expectedType as any) && l.store.getUsedCapacity(l.memory.expectedType) > LAB_BOOST_MINERAL;
-    })
-    // 優先順で一番優先のやつ
-    .sort((l) => {
-      const idx = (l.memory.expectedType && BOOSTS.findIndex((b) => b === l.memory.expectedType)) || -1;
-      if (idx > 0) {
-        return idx;
-      } else {
-        return Infinity;
+  const labs = getLabs(creep.room).reduce(
+    (labs, l) => {
+      if (l.mineralType) {
+        labs[l.mineralType] = l;
       }
+      return labs;
+    },
+    {} as Partial<
+      Record<
+        MineralConstant | MineralCompoundConstant,
+        StructureLab & {
+          memory: LabMemory;
+        }
+      >
+    >,
+  );
+  // 使えるミネラルが足りてるとき
+  const lab = _(BOOSTS)
+    .map((m) => {
+      return labs[m];
     })
-    .run()?.[0];
+    .compact()
+    .find((l) => {
+      return l.mineralType && l.store.energy >= bodyCount * LAB_BOOST_ENERGY && l.store[l.mineralType] >= bodyCount * LAB_BOOST_MINERAL;
+    });
 
-  if (!target) {
-    return OK;
+  // 足らない
+  if (!lab) {
+    return ERR_NOT_ENOUGH_RESOURCES;
   }
 
-  const result = target.boostCreep(creep);
+  const result = lab.boostCreep(creep);
   if (result === ERR_NOT_IN_RANGE) {
-    customMove(creep, target);
+    customMove(creep, lab);
   }
   return result;
 }
