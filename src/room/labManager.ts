@@ -56,11 +56,13 @@ export default function behavior(labs: StructureLab[], mineral: Mineral) {
   if (!room.memory.labMode || Game.time % (CREEP_LIFE_TIME / 3) === 0) {
     room.memory.labMode = checkMode(room);
 
-    const strategy = _(generateStrategy(room)).uniq().run();
+    const strategy = generateStrategy(room);
     console.log(`${room.name}'s new strategy is [${strategy.join(",")}]`);
+    const roomResouces = getRoomResouces(room);
+
     // メモリを埋め込んだLABの情報を作る
     labWithMemory.forEach((lab, i) => {
-      lab.memory.expectedType = strategy[i];
+      lab.memory.expectedType = strategy[i] || _.min(strategy, (m) => roomResouces[m] || 0);
     });
   }
 
@@ -101,14 +103,8 @@ function checkMode(room: Room) {
 
   const strategy: Strategy[] = [
     { resource: RESOURCE_CATALYZED_UTRIUM_ALKALIDE, role: "mineralHarvester" },
-    { resource: RESOURCE_UTRIUM_ALKALIDE, role: "mineralHarvester" },
-    { resource: RESOURCE_UTRIUM_OXIDE, role: "mineralHarvester" },
     { resource: RESOURCE_CATALYZED_LEMERGIUM_ACID, role: "builder" },
-    { resource: RESOURCE_LEMERGIUM_ACID, role: "builder" },
-    { resource: RESOURCE_LEMERGIUM_HYDRIDE, role: "builder" },
     { resource: RESOURCE_CATALYZED_GHODIUM_ACID, role: "upgrader" },
-    { resource: RESOURCE_GHODIUM_ACID, role: "upgrader" },
-    { resource: RESOURCE_GHODIUM_HYDRIDE, role: "upgrader" },
   ];
 
   if (!isBoosted(mineralHarvester)) {
@@ -154,7 +150,7 @@ function isBoosted(creeps: Creeps[]) {
 
 function generateStrategy(room: Room): AllMinerals[] {
   // 戦略のシャローコピーを取得（変なものを入れるとフォールバックとしてupgraderで動く）
-  let strategy = [...(LAB_STRATEGY[room.memory.labMode] || LAB_STRATEGY.upgrader!)];
+  const strategy = [...(LAB_STRATEGY[room.memory.labMode] || LAB_STRATEGY.upgrader!)];
 
   // ラボを取得
   const labs = getLabs(room);
@@ -162,32 +158,25 @@ function generateStrategy(room: Room): AllMinerals[] {
   // 部屋全体のリソースを取得
   const roomResouces = getRoomResouces(room);
 
+  // 不足しているリソースを探す
+  let idx = strategy.length - 1;
   for (let i = labs.size() - 1; i < strategy.length; i++) {
-    const target = strategy[i];
-    // 自分が十分にある場合は素材を消す
-    if ((roomResouces[target] || 0) >= TRANSFER_THRESHOLD) {
-      const parents: AllMinerals[] = REVERSE_REACTIONS[target] || [];
-      let removed = 0;
-      strategy = strategy.filter((mineral, mi) => {
-        // 自分より左側にある素材
-        if (mi < i && parents.includes(mineral)) {
-          // 個数が減る分カーソルをずらす
-          removed++;
-          return false;
-        } else {
-          return true;
-        }
-      });
-      i -= removed;
-    }
-
-    // ラボより少なくなったら終わり
-    if (strategy.length <= labs.size()) {
+    if ((roomResouces[strategy[i]] || 0) < TRANSFER_THRESHOLD) {
+      idx = i;
       break;
     }
   }
 
-  return strategy;
+  // 戻りながらsetに詰める
+  const set = new Set<AllMinerals>();
+  for (let i = idx; i >= 0; i--) {
+    if (!set.has(strategy[i])) {
+      set.add(strategy[i]);
+    }
+  }
+
+  // 配列化して返す
+  return [...set];
 }
 
 export function getManagerBody(room: Room): BodyPartConstant[] {

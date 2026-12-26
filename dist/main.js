@@ -5,9 +5,9 @@ var MY_NAME = "Nekane";
 var STORAGE_ENERGY_RESERVE = 5e4;
 var TRANSFER_THRESHOLD = 1e3;
 var LAB_STRATEGY = {
-  builder: ["L", "H", "LH", "H", "O", "OH", "LH2O", "X", "XLH2O", "X", "XUHO2", "X", "XGH2O"],
-  mineralHarvester: ["U", "O", "UO", "H", "O", "OH", "UHO2", "X", "XUHO2", "X", "XLH2O", "X", "XGH2O"],
-  upgrader: ["Z", "K", "ZK", "U", "L", "UL", "G", "H", "GH", "GH2O", "X", "XGH2O", "X", "XLH2O", "X", "XUHO2"]
+  builder: ["L", "H", "LH", "H", "O", "OH", "LH", "OH", "LH2O", "LH2O", "X", "XLH2O", "XUHO2", "XGH2O"],
+  mineralHarvester: ["U", "O", "UO", "H", "O", "OH", "UO", "OH", "UHO2", "UHO2", "X", "XUHO2", "XLH2O", "XGH2O"],
+  upgrader: ["Z", "K", "ZK", "U", "L", "UL", "ZK", "UL", "G", "G", "H", "GH", "H", "O", "OH", "GH", "OH", "GH2O", "GH2O", "X", "XGH2O", "XLH2O", "XUHO2"]
 };
 var REVERSE_REACTIONS = {
   G: ["UL", "ZK"],
@@ -3095,10 +3095,11 @@ function behavior19(labs, mineral) {
   });
   if (!room.memory.labMode || Game.time % (CREEP_LIFE_TIME / 3) === 0) {
     room.memory.labMode = checkMode2(room);
-    const strategy = _(generateStrategy(room)).uniq().run();
+    const strategy = generateStrategy(room);
     console.log(`${room.name}'s new strategy is [${strategy.join(",")}]`);
+    const roomResouces = getRoomResouces(room);
     labWithMemory.forEach((lab, i) => {
-      lab.memory.expectedType = strategy[i];
+      lab.memory.expectedType = strategy[i] || _.min(strategy, (m) => roomResouces[m] || 0);
     });
   }
   labWithMemory.map((lab) => {
@@ -3128,14 +3129,8 @@ function checkMode2(room) {
   const sites = getSitesInRoom(room);
   const strategy = [
     { resource: RESOURCE_CATALYZED_UTRIUM_ALKALIDE, role: "mineralHarvester" },
-    { resource: RESOURCE_UTRIUM_ALKALIDE, role: "mineralHarvester" },
-    { resource: RESOURCE_UTRIUM_OXIDE, role: "mineralHarvester" },
     { resource: RESOURCE_CATALYZED_LEMERGIUM_ACID, role: "builder" },
-    { resource: RESOURCE_LEMERGIUM_ACID, role: "builder" },
-    { resource: RESOURCE_LEMERGIUM_HYDRIDE, role: "builder" },
-    { resource: RESOURCE_CATALYZED_GHODIUM_ACID, role: "upgrader" },
-    { resource: RESOURCE_GHODIUM_ACID, role: "upgrader" },
-    { resource: RESOURCE_GHODIUM_HYDRIDE, role: "upgrader" }
+    { resource: RESOURCE_CATALYZED_GHODIUM_ACID, role: "upgrader" }
   ];
   if (!isBoosted2(mineralHarvester)) {
     return "mineralHarvester";
@@ -3162,29 +3157,23 @@ function isBoosted2(creeps) {
   );
 }
 function generateStrategy(room) {
-  let strategy = [...LAB_STRATEGY[room.memory.labMode] || LAB_STRATEGY.upgrader];
+  const strategy = [...LAB_STRATEGY[room.memory.labMode] || LAB_STRATEGY.upgrader];
   const labs = getLabs(room);
   const roomResouces = getRoomResouces(room);
+  let idx = strategy.length - 1;
   for (let i = labs.size() - 1; i < strategy.length; i++) {
-    const target = strategy[i];
-    if ((roomResouces[target] || 0) >= TRANSFER_THRESHOLD) {
-      const parents = REVERSE_REACTIONS[target] || [];
-      let removed = 0;
-      strategy = strategy.filter((mineral, mi) => {
-        if (mi < i && parents.includes(mineral)) {
-          removed++;
-          return false;
-        } else {
-          return true;
-        }
-      });
-      i -= removed;
-    }
-    if (strategy.length <= labs.size()) {
+    if ((roomResouces[strategy[i]] || 0) < TRANSFER_THRESHOLD) {
+      idx = i;
       break;
     }
   }
-  return strategy;
+  const set = /* @__PURE__ */ new Set();
+  for (let i = idx; i >= 0; i--) {
+    if (!set.has(strategy[i])) {
+      set.add(strategy[i]);
+    }
+  }
+  return [...set];
 }
 function getManagerBody(room) {
   const safetyFactor = 2;

@@ -8,9 +8,9 @@ export const STORAGE_ENERGY_RESERVE = 50000;
 export const TRANSFER_THRESHOLD = 1000;
 
 export const LAB_STRATEGY: Partial<Record<ROLES, AllMinerals[]>> = {
-  builder: ["L", "H", "LH", "H", "O", "OH", "LH2O", "X", "XLH2O", "X", "XUHO2", "X", "XGH2O"],
-  mineralHarvester: ["U", "O", "UO", "H", "O", "OH", "UHO2", "X", "XUHO2", "X", "XLH2O", "X", "XGH2O"],
-  upgrader: ["Z", "K", "ZK", "U", "L", "UL", "G", "H", "GH", "GH2O", "X", "XGH2O", "X", "XLH2O", "X", "XUHO2"],
+  builder: ["L", "H", "LH", "H", "O", "OH", "LH", "OH", "LH2O", "LH2O", "X", "XLH2O", "XUHO2", "XGH2O"],
+  mineralHarvester: ["U", "O", "UO", "H", "O", "OH", "UO", "OH", "UHO2", "UHO2", "X", "XUHO2", "XLH2O", "XGH2O"],
+  upgrader: ["Z", "K", "ZK", "U", "L", "UL", "ZK", "UL", "G", "G", "H", "GH", "H", "O", "OH", "GH", "OH", "GH2O", "GH2O", "X", "XGH2O", "XLH2O", "XUHO2"],
 };
 
 export const REVERSE_REACTIONS: Record<AllMinerals, [AllMinerals, AllMinerals] | undefined> = {
