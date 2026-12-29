@@ -210,9 +210,14 @@ export function roomBehavior(room: Room) {
     room.storage &&
     room.storage.my &&
     room.energyCapacityAvailable >= 300 &&
-    (room.find(FIND_HOSTILE_STRUCTURES, { filter: (s) => !("store" in s) || s.store.getUsedCapacity() === 0 }).length > 0 ||
-      room.find(FIND_RUINS, { filter: (r) => r.store.getUsedCapacity() - r.store.energy > 0 }).length > 0 ||
-      room.find(FIND_TOMBSTONES, { filter: (r) => r.store.getUsedCapacity() - r.store.energy > 0 }).length > 0)
+    _.sum(
+      [
+        ...room.find(FIND_HOSTILE_STRUCTURES, { filter: (s) => !("store" in s) || s.store.getUsedCapacity() === 0 }),
+        ...room.find(FIND_RUINS, { filter: (r) => r.store.getUsedCapacity() - r.store.energy > 0 }),
+        ...room.find(FIND_TOMBSTONES, { filter: (r) => r.store.getUsedCapacity() - r.store.energy > 0 }),
+      ],
+      (s) => ("store" in s ? s.store.getUsedCapacity() || 0 : 0),
+    ) > 1000
   ) {
     const spawn = getSpawnsInRoom(room).find((s) => !s.spawning);
     if (spawn) {
@@ -423,7 +428,7 @@ function updateRoadMap(room: Room) {
               if (Number.isNaN(key)) {
                 return;
               }
-              room.memory.roadMap[key] = room.memory.roadMap[key] && room.memory.roadMap[key] / 2;
+              room.memory.roadMap[key] = room.memory.roadMap[key] && room.memory.roadMap[key] * 0.9;
             });
           }
         }

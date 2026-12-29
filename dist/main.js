@@ -2075,19 +2075,23 @@ function getAveragePrice(resourceType) {
 }
 var BUY_TARGET = [RESOURCE_CATALYST, RESOURCE_HYDROGEN, RESOURCE_OXYGEN, RESOURCE_LEMERGIUM, RESOURCE_UTRIUM, RESOURCE_KEANIUM, RESOURCE_ZYNTHIUM];
 var SELL_TARGETS = [
-  ...BUY_TARGET,
-  RESOURCE_CATALYST,
+  // factory生産物
+  ..._(Object.entries(COMMODITIES)).filter(([_2, c]) => {
+    return "level" in c;
+  }).sortBy(([_2, c]) => {
+    return -("level" in c ? c.level || 0 : 0);
+  }).map(([key]) => {
+    return key;
+  }).run(),
   // xxx_bar
   RESOURCE_LEMERGIUM_BAR,
   RESOURCE_UTRIUM_BAR,
   RESOURCE_KEANIUM_BAR,
   RESOURCE_ZYNTHIUM_BAR,
-  // factory生産物
-  ...Object.entries(COMMODITIES).filter(([_2, c]) => {
-    return "level" in c;
-  }).map(([key]) => {
-    return key;
-  })
+  RESOURCE_OXIDANT,
+  RESOURCE_REDUCTANT,
+  RESOURCE_PURIFIER,
+  ...BUY_TARGET
 ];
 function assignTerminalMemory(terminal) {
   if (!Memory.terminals) {
@@ -3328,7 +3332,14 @@ function roomBehavior(room) {
       });
     }
   }
-  if (gatherer.length === 0 && room.storage && room.storage.my && room.energyCapacityAvailable >= 300 && (room.find(FIND_HOSTILE_STRUCTURES, { filter: (s) => !("store" in s) || s.store.getUsedCapacity() === 0 }).length > 0 || room.find(FIND_RUINS, { filter: (r) => r.store.getUsedCapacity() - r.store.energy > 0 }).length > 0 || room.find(FIND_TOMBSTONES, { filter: (r) => r.store.getUsedCapacity() - r.store.energy > 0 }).length > 0)) {
+  if (gatherer.length === 0 && room.storage && room.storage.my && room.energyCapacityAvailable >= 300 && _.sum(
+    [
+      ...room.find(FIND_HOSTILE_STRUCTURES, { filter: (s) => !("store" in s) || s.store.getUsedCapacity() === 0 }),
+      ...room.find(FIND_RUINS, { filter: (r) => r.store.getUsedCapacity() - r.store.energy > 0 }),
+      ...room.find(FIND_TOMBSTONES, { filter: (r) => r.store.getUsedCapacity() - r.store.energy > 0 })
+    ],
+    (s) => "store" in s ? s.store.getUsedCapacity() || 0 : 0
+  ) > 1e3) {
     const spawn = getSpawnsInRoom(room).find((s) => !s.spawning);
     if (spawn) {
       spawn.spawnCreep(filterBodiesByCost("gatherer", room.energyCapacityAvailable).bodies, `G_${room.name}_${Game.time}`, {
@@ -3477,7 +3488,7 @@ function updateRoadMap(room) {
               if (Number.isNaN(key2)) {
                 return;
               }
-              room.memory.roadMap[key2] = room.memory.roadMap[key2] && room.memory.roadMap[key2] / 2;
+              room.memory.roadMap[key2] = room.memory.roadMap[key2] && room.memory.roadMap[key2] * 0.9;
             });
           }
         }

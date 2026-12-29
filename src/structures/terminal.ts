@@ -89,21 +89,28 @@ function getAveragePrice(resourceType: MarketResourceConstant): number | undefin
 const BUY_TARGET = [RESOURCE_CATALYST, RESOURCE_HYDROGEN, RESOURCE_OXYGEN, RESOURCE_LEMERGIUM, RESOURCE_UTRIUM, RESOURCE_KEANIUM, RESOURCE_ZYNTHIUM];
 
 const SELL_TARGETS = [
-  ...BUY_TARGET,
-  RESOURCE_CATALYST,
+  // factory生産物
+  ...(_(Object.entries(COMMODITIES))
+    .filter(([_, c]) => {
+      return "level" in c;
+    })
+    .sortBy(([_, c]) => {
+      // レベルの降順
+      return -("level" in c ? c.level || 0 : 0);
+    })
+    .map(([key]) => {
+      return key;
+    })
+    .run() as CommoditiesTypes[]),
   // xxx_bar
   RESOURCE_LEMERGIUM_BAR,
   RESOURCE_UTRIUM_BAR,
   RESOURCE_KEANIUM_BAR,
   RESOURCE_ZYNTHIUM_BAR,
-  // factory生産物
-  ...(Object.entries(COMMODITIES)
-    .filter(([_, c]) => {
-      return "level" in c;
-    })
-    .map(([key]) => {
-      return key;
-    }) as CommodityConstant[]),
+  RESOURCE_OXIDANT,
+  RESOURCE_REDUCTANT,
+  RESOURCE_PURIFIER,
+  ...BUY_TARGET,
 ];
 
 function assignTerminalMemory(terminal: StructureTerminal): TerminalWithMemory {
