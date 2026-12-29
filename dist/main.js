@@ -1112,12 +1112,12 @@ function findTransferTarget(room) {
     ...tower.filter((t) => t.store.getFreeCapacity(RESOURCE_ENERGY) > 0),
     room.terminal?.my && (room.terminal?.store.energy || 0) <= _.floor(TRANSFER_THRESHOLD * 2, -2) ? room.terminal : null,
     ...getLabs(room).filter((l) => l.store.getFreeCapacity(RESOURCE_ENERGY) > 0).run(),
+    //貯蓄順
+    (factory?.store.energy || 0) <= _.floor(TRANSFER_THRESHOLD, -2) ? factory : null,
     // storageにキャッシュ
     (room.storage?.store.energy || 0) < STORAGE_ENERGY_RESERVE && room.storage?.my ? room.storage : null,
     // コントローラー強化
     controllerContaeiner && getCapacityRate(controllerContaeiner) < 0.9 ? controllerContaeiner : null,
-    //貯蓄順
-    (factory?.store.energy || 0) <= _.floor(TRANSFER_THRESHOLD, -2) ? factory : null,
     room.storage,
     ...builder.filter((c) => c.store.getFreeCapacity(RESOURCE_ENERGY) > 0),
     ...upgrader.filter((c) => c.store.getFreeCapacity(RESOURCE_ENERGY) > 0)
@@ -2075,19 +2075,23 @@ function getAveragePrice(resourceType) {
 }
 var BUY_TARGET = [RESOURCE_CATALYST, RESOURCE_HYDROGEN, RESOURCE_OXYGEN, RESOURCE_LEMERGIUM, RESOURCE_UTRIUM, RESOURCE_KEANIUM, RESOURCE_ZYNTHIUM];
 var SELL_TARGETS = [
-  ...BUY_TARGET,
-  RESOURCE_CATALYST,
+  // factory生産物
+  ..._(Object.entries(COMMODITIES)).filter(([_2, c]) => {
+    return "level" in c;
+  }).sortBy(([_2, c]) => {
+    return -("level" in c ? c.level || 0 : 0);
+  }).map(([key]) => {
+    return key;
+  }).run(),
   // xxx_bar
   RESOURCE_LEMERGIUM_BAR,
   RESOURCE_UTRIUM_BAR,
   RESOURCE_KEANIUM_BAR,
   RESOURCE_ZYNTHIUM_BAR,
-  // factory生産物
-  ...Object.entries(COMMODITIES).filter(([_2, c]) => {
-    return "level" in c;
-  }).map(([key]) => {
-    return key;
-  })
+  RESOURCE_OXIDANT,
+  RESOURCE_REDUCTANT,
+  RESOURCE_PURIFIER,
+  ...BUY_TARGET
 ];
 function assignTerminalMemory(terminal) {
   if (!Memory.terminals) {
@@ -2243,6 +2247,36 @@ function setFactor(t, r, newFactor, type) {
   return t.memory.factors;
 }
 
+// src/utils/common.ts
+function ObjectKeys(o) {
+  return Object.keys(o || {});
+}
+function ObjectEntries(o) {
+  return Object.entries(o);
+}
+var allResouces = {};
+function getRoomResouces(room) {
+  allResouces = allResouces || {};
+  let roomResouces = allResouces[room.name];
+  if (roomResouces && roomResouces.timestamp === Game.time) {
+    return roomResouces;
+  }
+  roomResouces = allResouces[room.name] = {
+    timestamp: Game.time
+  };
+  const { factory } = findMyStructures(room);
+  for (const storage of _.compact([room.storage, room.terminal, factory, ...getLabs(room).run(), ...getCreepsInRoom(room).labCarrier || []])) {
+    for (const resource of RESOURCES_ALL) {
+      roomResouces[resource] = (roomResouces[resource] || 0) + (storage.store.getUsedCapacity(resource) ?? 0);
+    }
+  }
+  return roomResouces;
+}
+var COMMODITY_INGREDIENTS = _(ObjectEntries(COMMODITIES)).map(([key, value]) => {
+  return [key, ...ObjectKeys(value.components)];
+}).flatten().uniq();
+var ALL_REACTIONS = _(ObjectKeys(REVERSE_REACTIONS)).sortBy((r) => r === "G" ? 0 : r.length);
+
 // src/roles/labCarrier.ts
 var behavior14 = (creep) => {
   const { room } = creep;
@@ -2259,6 +2293,9 @@ var behavior14 = (creep) => {
   if (creep.store.getUsedCapacity() === 0) {
     const labs = getLabState(room);
     const nextMode = checkMode(creep, labs);
+    if (creep.memory.mode !== nextMode.mode || creep.memory.mineralType !== nextMode.mineralType) {
+      creep.say(`${nextMode.mode}:${nextMode.mineralType}`);
+    }
     creep.memory.mode = nextMode.mode;
     creep.memory.mineralType = nextMode.mineralType;
     creep.memory.storeId = nextMode.storeId;
@@ -2330,6 +2367,7 @@ var behavior14 = (creep) => {
       return withdrawBy2(storage2, creep.memory.mineralType);
     }
   };
+  const factory = findMyStructures(creep.room).factory;
   const modeTO = () => {
     if (!creep.memory.mineralType) {
       return ERR_INVALID_ARGS;
@@ -2348,23 +2386,24 @@ var behavior14 = (creep) => {
       if (!transferTarget) {
         return ERR_INVALID_ARGS;
       }
-      return transferTo(storage, transferTarget);
+      return transferTo(factory && factory.store[transferTarget] < TRANSFER_THRESHOLD ? factory : storage, transferTarget);
     }
   };
   const modeTI = () => {
-    if (!creep.memory.mineralType) {
+    const store = creep.memory.storeId && Game.getObjectById(creep.memory.storeId);
+    if (!creep.memory.mineralType || !store) {
       return ERR_INVALID_ARGS;
     }
     if (creep.store.getUsedCapacity() === 0) {
       const amount = Math.min(
         getTerminalTarget(room, creep.memory.mineralType) - terminal.store[creep.memory.mineralType],
-        storage.store[creep.memory.mineralType],
+        store.store[creep.memory.mineralType],
         creep.store.getFreeCapacity(creep.memory.mineralType)
       );
       if (amount <= 0) {
         return ERR_NOT_ENOUGH_RESOURCES;
       }
-      return withdrawBy2(storage, creep.memory.mineralType, amount);
+      return withdrawBy2(store, creep.memory.mineralType, amount);
     } else {
       const transferTarget = Object.entries(creep.store).find(([_2, value]) => typeof value === "number" && value > 0)?.[0];
       if (!transferTarget) {
@@ -2444,9 +2483,10 @@ function getLabState(room) {
 function checkMode(creep, { completed, requesting, wrong }) {
   const room = creep.room;
   const { terminal, storage } = room;
+  const { factory } = findMyStructures(room);
   const request = _(requesting).map((lab) => {
     const type = lab.memory.expectedType;
-    const from = type && _.compact([storage, terminal]).sort((a, b) => b.store[type] - a.store[type])[0];
+    const from = type && _.compact([storage, terminal, factory]).sort((a, b) => b.store[type] - a.store[type])[0];
     return type && from && from.store[type] > 0 ? { lab, type, from } : void 0;
   }).compact().first();
   if (wrong.length) {
@@ -2490,16 +2530,24 @@ function checkMode(creep, { completed, requesting, wrong }) {
         mineralType: fulfilled
       };
     }
-    const shortage = Object.entries(storage?.store || {}).find(([type, value]) => {
-      if (typeof value !== "number" || value <= 0) {
-        return false;
-      }
-      return terminal.store[type] < getTerminalTarget(room, type) / 2;
-    })?.[0];
+    const shortage = _([factory, storage]).compact().map((s) => {
+      return _(ObjectEntries(s.store)).filter(([key, v]) => {
+        return key !== RESOURCE_ENERGY && typeof v === "number" && v > 0;
+      }).map(([key, value]) => {
+        return {
+          store: s,
+          resource: key,
+          amount: value
+        };
+      }).run();
+    }).flatten(true).find(({ resource }) => {
+      return terminal.store[resource] < getTerminalTarget(room, resource) / 2;
+    });
     if (shortage) {
       return {
         mode: "TI",
-        mineralType: shortage
+        mineralType: shortage.resource,
+        storeId: shortage.store.id
       };
     }
     return { mode: "N" };
@@ -3031,36 +3079,6 @@ function behavior18(links) {
   }
 }
 
-// src/utils/common.ts
-function ObjectKeys(o) {
-  return Object.keys(o || {});
-}
-function ObjectEntries(o) {
-  return Object.entries(o);
-}
-var allResouces = {};
-function getRoomResouces(room) {
-  allResouces = allResouces || {};
-  let roomResouces = allResouces[room.name];
-  if (roomResouces && roomResouces.timestamp === Game.time) {
-    return roomResouces;
-  }
-  roomResouces = allResouces[room.name] = {
-    timestamp: Game.time
-  };
-  const { factory } = findMyStructures(room);
-  for (const storage of _.compact([room.storage, room.terminal, factory, ...getLabs(room).run(), ...getCreepsInRoom(room).labCarrier || []])) {
-    for (const resource of RESOURCES_ALL) {
-      roomResouces[resource] = (roomResouces[resource] || 0) + (storage.store.getUsedCapacity(resource) ?? 0);
-    }
-  }
-  return roomResouces;
-}
-var COMMODITY_INGREDIENTS = _(ObjectEntries(COMMODITIES)).map(([key, value]) => {
-  return [key, ...ObjectKeys(value.components)];
-}).flatten().uniq();
-var ALL_REACTIONS = _(ObjectKeys(REVERSE_REACTIONS)).sortBy((r) => r === "G" ? 0 : r.length);
-
 // src/room/labManager.ts
 function behavior19(labs, mineral) {
   const firstLab = _.first(labs);
@@ -3328,7 +3346,14 @@ function roomBehavior(room) {
       });
     }
   }
-  if (gatherer.length === 0 && room.storage && room.storage.my && room.energyCapacityAvailable >= 300 && (room.find(FIND_HOSTILE_STRUCTURES, { filter: (s) => !("store" in s) || s.store.getUsedCapacity() === 0 }).length > 0 || room.find(FIND_RUINS, { filter: (r) => r.store.getUsedCapacity() - r.store.energy > 0 }).length > 0 || room.find(FIND_TOMBSTONES, { filter: (r) => r.store.getUsedCapacity() - r.store.energy > 0 }).length > 0)) {
+  if (gatherer.length === 0 && room.storage && room.storage.my && room.energyCapacityAvailable >= 300 && _.sum(
+    [
+      ...room.find(FIND_HOSTILE_STRUCTURES, { filter: (s) => !("store" in s) || s.store.getUsedCapacity() === 0 }),
+      ...room.find(FIND_RUINS, { filter: (r) => r.store.getUsedCapacity() - r.store.energy > 0 }),
+      ...room.find(FIND_TOMBSTONES, { filter: (r) => r.store.getUsedCapacity() - r.store.energy > 0 })
+    ],
+    (s) => "store" in s ? s.store.getUsedCapacity() || 0 : 0
+  ) > 1e3) {
     const spawn = getSpawnsInRoom(room).find((s) => !s.spawning);
     if (spawn) {
       spawn.spawnCreep(filterBodiesByCost("gatherer", room.energyCapacityAvailable).bodies, `G_${room.name}_${Game.time}`, {
@@ -3477,7 +3502,7 @@ function updateRoadMap(room) {
               if (Number.isNaN(key2)) {
                 return;
               }
-              room.memory.roadMap[key2] = room.memory.roadMap[key2] && room.memory.roadMap[key2] / 2;
+              room.memory.roadMap[key2] = room.memory.roadMap[key2] && room.memory.roadMap[key2] * 0.9;
             });
           }
         }
@@ -3836,8 +3861,56 @@ function isE(s) {
   return s.structureType === STRUCTURE_EXTRACTOR;
 }
 
+// src/structures/factory.ts
+function behaviors4(factory) {
+  logUsage(`factory:${factory.room.name}`, () => {
+    if (!isFactory(factory)) {
+      return console.log(`${factory.id} is not factory`);
+    }
+    const memory = (Memory.factories = Memory.factories || {})[factory.id] = Memory.factories[factory.id] || {};
+    if (memory.lastProduced) {
+      factory.room.visual.text(memory.lastProduced, factory.pos.x, factory.pos.y, {
+        color: "white",
+        font: 0.25
+      });
+    }
+    if (factory.cooldown) {
+      return;
+    }
+    const commodity = _(ObjectEntries(COMMODITIES)).filter(([type, commodity2]) => {
+      return !INGREDIENTS.includes(type) && (commodity2.level || 0) <= (factory.level || 0) && factory.store[type] <= TRANSFER_THRESHOLD && ObjectEntries(commodity2.components).every(([resource, amount]) => factory.store[resource] >= amount);
+    }).sortBy(([_type, commodity2]) => {
+      return -(commodity2.level || 0) * FACTORY_CAPACITY;
+    }).first();
+    if (commodity) {
+      factory.produce(commodity[0]);
+      memory.lastProduced = commodity[0];
+    }
+  });
+}
+function isFactory(s) {
+  return s.structureType === STRUCTURE_FACTORY;
+}
+var INGREDIENTS = [
+  RESOURCE_ENERGY,
+  RESOURCE_POWER,
+  RESOURCE_METAL,
+  RESOURCE_BIOMASS,
+  RESOURCE_SILICON,
+  RESOURCE_MIST,
+  RESOURCE_OPS,
+  RESOURCE_OXYGEN,
+  RESOURCE_HYDROGEN,
+  RESOURCE_ZYNTHIUM,
+  RESOURCE_LEMERGIUM,
+  RESOURCE_UTRIUM,
+  RESOURCE_KEANIUM,
+  RESOURCE_CATALYST,
+  RESOURCE_GHODIUM
+];
+
 // src/structures/tower.ts
-function behaviors4(tower) {
+function behaviors5(tower) {
   if (!isTower(tower)) {
     return console.log(`${tower.id} is not tower`);
   }
@@ -3898,9 +3971,9 @@ function isTower(s) {
 var structures = {
   controller: controller_default,
   extractor: behavior21,
-  // factory,
+  factory: behaviors4,
   terminal: behaviors2,
-  tower: behaviors4
+  tower: behaviors5
 };
 var structures_default = structures;
 

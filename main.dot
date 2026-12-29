@@ -72,6 +72,7 @@ strict digraph "dependency-cruiser output"{
     "src/roles/labCarrier.ts" -> "src/constants.ts"
     "src/roles/labCarrier.ts" -> "src/structures/terminal.ts"
     "src/roles/labCarrier.ts" -> "src/utils/index.ts"
+    "src/roles/labCarrier.ts" -> "src/utils/common.ts"
     "src/roles/labCarrier.ts" -> "src/utils/creep.ts"
     subgraph "cluster_src" {label="src" subgraph "cluster_src/roles" {label="roles" "src/roles/mineralHarvester.ts" [label=<mineralHarvester.ts> tooltip="mineralHarvester.ts" URL="src/roles/mineralHarvester.ts" fillcolor="#ddfeff"] } }
     "src/roles/mineralHarvester.ts" -> "src/constants.ts"
@@ -114,6 +115,7 @@ strict digraph "dependency-cruiser output"{
     subgraph "cluster_src" {label="src" subgraph "cluster_src/structures" {label="structures" "src/structures/index.ts" [label=<index.ts> tooltip="index.ts" URL="src/structures/index.ts" fillcolor="#ddfeff"] } }
     "src/structures/index.ts" -> "src/structures/controller.ts"
     "src/structures/index.ts" -> "src/structures/extractor.ts"
+    "src/structures/index.ts" -> "src/structures/factory.ts"
     "src/structures/index.ts" -> "src/structures/terminal.ts"
     "src/structures/index.ts" -> "src/structures/tower.ts"
     "src/structures/index.ts" -> "src/structures/util.ts"
