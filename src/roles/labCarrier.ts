@@ -1,6 +1,7 @@
 import { TRANSFER_THRESHOLD } from "../constants";
 import { getTerminalTarget } from "../structures/terminal";
 import { findMyStructures, getLabs, isCompound } from "../utils";
+import { ObjectEntries } from "../utils/common";
 import { customMove } from "../utils/creep";
 
 /**
@@ -48,6 +49,9 @@ const behavior: CreepBehavior = (creep: Creeps) => {
     const labs = getLabState(room);
     // 1. モード判定
     const nextMode = checkMode(creep, labs);
+    if (creep.memory.mode !== nextMode.mode || creep.memory.mineralType !== nextMode.mineralType) {
+      creep.say(`${nextMode.mode}:${nextMode.mineralType}`);
+    }
     creep.memory.mode = nextMode.mode;
     creep.memory.mineralType = nextMode.mineralType;
     creep.memory.storeId = nextMode.storeId;
@@ -186,7 +190,9 @@ const behavior: CreepBehavior = (creep: Creeps) => {
    * TI:ターミナルに配達モード
    * */
   const modeTI = () => {
-    if (!creep.memory.mineralType) {
+    const store = creep.memory.storeId && Game.getObjectById(creep.memory.storeId);
+
+    if (!creep.memory.mineralType || !store) {
       return ERR_INVALID_ARGS;
     }
 
@@ -194,7 +200,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
       // 置いておきたい量までの不足分を取り出す(ストレージにある分、持てる分まで)
       const amount = Math.min(
         getTerminalTarget(room, creep.memory.mineralType) - terminal.store[creep.memory.mineralType],
-        storage.store[creep.memory.mineralType],
+        store.store[creep.memory.mineralType],
         creep.store.getFreeCapacity(creep.memory.mineralType),
       );
       if (amount <= 0) {
@@ -203,7 +209,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
       }
 
       // factoryにあればfactoryから持ってくる
-      return withdrawBy(factory && factory.store[creep.memory.mineralType] >= TRANSFER_THRESHOLD ? factory : storage, creep.memory.mineralType, amount);
+      return withdrawBy(store, creep.memory.mineralType, amount);
     } else {
       // ストレージに入れる時は全部入れる
       const transferTarget = Object.entries(creep.store).find(([_, value]) => typeof value === "number" && value > 0)?.[0] as ResourceConstant;
@@ -315,12 +321,14 @@ function checkMode(creep: LabCarrier, { completed, requesting, wrong }: ReturnTy
   const room = creep.room;
   const { terminal, storage } = room;
 
+  const { factory } = findMyStructures(room);
+
   // 要求しているラボのうち、材料がストレージかターミナルにあるもの
   // (材料が無いラボを選ぶとwithdrawが失敗し続けて、後ろのラボやターミナル整理に進めない)
   const request = _(requesting)
     .map((lab) => {
       const type = lab.memory.expectedType;
-      const from = type && _.compact([storage, terminal]).sort((a, b) => b.store[type] - a.store[type])[0];
+      const from = type && _.compact([storage, terminal, factory]).sort((a, b) => b.store[type] - a.store[type])[0];
       return type && from && from.store[type] > 0 ? { lab, type, from } : undefined;
     })
     .compact()
@@ -377,20 +385,38 @@ function checkMode(creep: LabCarrier, { completed, requesting, wrong }: ReturnTy
         mineralType: fulfilled,
       };
     }
-    // ストレージにあって、ターミナルに置いておきたい量に足りないいずれかの要素
+    // ストレージかファクトリーにあって、ターミナルに置いておきたい量に足りないいずれかの要素
     // (ターミナルに1つも無いものも拾えるようにストレージ側から探す)
-    const shortage = Object.entries(storage?.store || {}).find(([type, value]) => {
-      if (typeof value !== "number" || value <= 0) {
-        return false;
-      }
-      // 行ったり来たりしないように、置いておきたい量の半分を切ったら補充する
-      return terminal.store[type as ResourceConstant] < getTerminalTarget(room, type as ResourceConstant) / 2;
-    })?.[0] as MineralConstant | MineralCompoundConstant | undefined;
-
+    const shortage = _([factory, storage])
+      .compact()
+      .map((s) => {
+        return _(ObjectEntries(s.store))
+          .filter(([key, v]) => {
+            return key !== RESOURCE_ENERGY && typeof v === "number" && v > 0;
+          })
+          .map(([key, value]) => {
+            return {
+              store: s,
+              resource: key,
+              amount: value,
+            };
+          })
+          .run();
+      })
+      .flatten<{
+        store: StructureStorage | StructureFactory;
+        resource: ResourceConstant;
+        amount: number;
+      }>(true)
+      .find(({ resource }) => {
+        // 行ったり来たりしないように、置いておきたい量の半分を切ったら補充する
+        return terminal.store[resource] < getTerminalTarget(room, resource) / 2;
+      });
     if (shortage) {
       return {
         mode: "TI",
-        mineralType: shortage,
+        mineralType: shortage.resource,
+        storeId: shortage.store.id,
       };
     }
     // どれでもなければ何もしない(前の仕事は続けない)

@@ -1112,12 +1112,12 @@ function findTransferTarget(room) {
     ...tower.filter((t) => t.store.getFreeCapacity(RESOURCE_ENERGY) > 0),
     room.terminal?.my && (room.terminal?.store.energy || 0) <= _.floor(TRANSFER_THRESHOLD * 2, -2) ? room.terminal : null,
     ...getLabs(room).filter((l) => l.store.getFreeCapacity(RESOURCE_ENERGY) > 0).run(),
+    //貯蓄順
+    (factory?.store.energy || 0) <= _.floor(TRANSFER_THRESHOLD, -2) ? factory : null,
     // storageにキャッシュ
     (room.storage?.store.energy || 0) < STORAGE_ENERGY_RESERVE && room.storage?.my ? room.storage : null,
     // コントローラー強化
     controllerContaeiner && getCapacityRate(controllerContaeiner) < 0.9 ? controllerContaeiner : null,
-    //貯蓄順
-    (factory?.store.energy || 0) <= _.floor(TRANSFER_THRESHOLD, -2) ? factory : null,
     room.storage,
     ...builder.filter((c) => c.store.getFreeCapacity(RESOURCE_ENERGY) > 0),
     ...upgrader.filter((c) => c.store.getFreeCapacity(RESOURCE_ENERGY) > 0)
@@ -2247,6 +2247,36 @@ function setFactor(t, r, newFactor, type) {
   return t.memory.factors;
 }
 
+// src/utils/common.ts
+function ObjectKeys(o) {
+  return Object.keys(o || {});
+}
+function ObjectEntries(o) {
+  return Object.entries(o);
+}
+var allResouces = {};
+function getRoomResouces(room) {
+  allResouces = allResouces || {};
+  let roomResouces = allResouces[room.name];
+  if (roomResouces && roomResouces.timestamp === Game.time) {
+    return roomResouces;
+  }
+  roomResouces = allResouces[room.name] = {
+    timestamp: Game.time
+  };
+  const { factory } = findMyStructures(room);
+  for (const storage of _.compact([room.storage, room.terminal, factory, ...getLabs(room).run(), ...getCreepsInRoom(room).labCarrier || []])) {
+    for (const resource of RESOURCES_ALL) {
+      roomResouces[resource] = (roomResouces[resource] || 0) + (storage.store.getUsedCapacity(resource) ?? 0);
+    }
+  }
+  return roomResouces;
+}
+var COMMODITY_INGREDIENTS = _(ObjectEntries(COMMODITIES)).map(([key, value]) => {
+  return [key, ...ObjectKeys(value.components)];
+}).flatten().uniq();
+var ALL_REACTIONS = _(ObjectKeys(REVERSE_REACTIONS)).sortBy((r) => r === "G" ? 0 : r.length);
+
 // src/roles/labCarrier.ts
 var behavior14 = (creep) => {
   const { room } = creep;
@@ -2263,6 +2293,9 @@ var behavior14 = (creep) => {
   if (creep.store.getUsedCapacity() === 0) {
     const labs = getLabState(room);
     const nextMode = checkMode(creep, labs);
+    if (creep.memory.mode !== nextMode.mode || creep.memory.mineralType !== nextMode.mineralType) {
+      creep.say(`${nextMode.mode}:${nextMode.mineralType}`);
+    }
     creep.memory.mode = nextMode.mode;
     creep.memory.mineralType = nextMode.mineralType;
     creep.memory.storeId = nextMode.storeId;
@@ -2357,19 +2390,20 @@ var behavior14 = (creep) => {
     }
   };
   const modeTI = () => {
-    if (!creep.memory.mineralType) {
+    const store = creep.memory.storeId && Game.getObjectById(creep.memory.storeId);
+    if (!creep.memory.mineralType || !store) {
       return ERR_INVALID_ARGS;
     }
     if (creep.store.getUsedCapacity() === 0) {
       const amount = Math.min(
         getTerminalTarget(room, creep.memory.mineralType) - terminal.store[creep.memory.mineralType],
-        storage.store[creep.memory.mineralType],
+        store.store[creep.memory.mineralType],
         creep.store.getFreeCapacity(creep.memory.mineralType)
       );
       if (amount <= 0) {
         return ERR_NOT_ENOUGH_RESOURCES;
       }
-      return withdrawBy2(factory && factory.store[creep.memory.mineralType] >= TRANSFER_THRESHOLD ? factory : storage, creep.memory.mineralType, amount);
+      return withdrawBy2(store, creep.memory.mineralType, amount);
     } else {
       const transferTarget = Object.entries(creep.store).find(([_2, value]) => typeof value === "number" && value > 0)?.[0];
       if (!transferTarget) {
@@ -2449,9 +2483,10 @@ function getLabState(room) {
 function checkMode(creep, { completed, requesting, wrong }) {
   const room = creep.room;
   const { terminal, storage } = room;
+  const { factory } = findMyStructures(room);
   const request = _(requesting).map((lab) => {
     const type = lab.memory.expectedType;
-    const from = type && _.compact([storage, terminal]).sort((a, b) => b.store[type] - a.store[type])[0];
+    const from = type && _.compact([storage, terminal, factory]).sort((a, b) => b.store[type] - a.store[type])[0];
     return type && from && from.store[type] > 0 ? { lab, type, from } : void 0;
   }).compact().first();
   if (wrong.length) {
@@ -2495,16 +2530,24 @@ function checkMode(creep, { completed, requesting, wrong }) {
         mineralType: fulfilled
       };
     }
-    const shortage = Object.entries(storage?.store || {}).find(([type, value]) => {
-      if (typeof value !== "number" || value <= 0) {
-        return false;
-      }
-      return terminal.store[type] < getTerminalTarget(room, type) / 2;
-    })?.[0];
+    const shortage = _([factory, storage]).compact().map((s) => {
+      return _(ObjectEntries(s.store)).filter(([key, v]) => {
+        return key !== RESOURCE_ENERGY && typeof v === "number" && v > 0;
+      }).map(([key, value]) => {
+        return {
+          store: s,
+          resource: key,
+          amount: value
+        };
+      }).run();
+    }).flatten(true).find(({ resource }) => {
+      return terminal.store[resource] < getTerminalTarget(room, resource) / 2;
+    });
     if (shortage) {
       return {
         mode: "TI",
-        mineralType: shortage
+        mineralType: shortage.resource,
+        storeId: shortage.store.id
       };
     }
     return { mode: "N" };
@@ -3035,36 +3078,6 @@ function behavior18(links) {
     centerLink.transferEnergy(controllerLink, _.floor(Math.min(centerLink.store.energy, controllerLink.store.getFreeCapacity(RESOURCE_ENERGY)), -2));
   }
 }
-
-// src/utils/common.ts
-function ObjectKeys(o) {
-  return Object.keys(o || {});
-}
-function ObjectEntries(o) {
-  return Object.entries(o);
-}
-var allResouces = {};
-function getRoomResouces(room) {
-  allResouces = allResouces || {};
-  let roomResouces = allResouces[room.name];
-  if (roomResouces && roomResouces.timestamp === Game.time) {
-    return roomResouces;
-  }
-  roomResouces = allResouces[room.name] = {
-    timestamp: Game.time
-  };
-  const { factory } = findMyStructures(room);
-  for (const storage of _.compact([room.storage, room.terminal, factory, ...getLabs(room).run(), ...getCreepsInRoom(room).labCarrier || []])) {
-    for (const resource of RESOURCES_ALL) {
-      roomResouces[resource] = (roomResouces[resource] || 0) + (storage.store.getUsedCapacity(resource) ?? 0);
-    }
-  }
-  return roomResouces;
-}
-var COMMODITY_INGREDIENTS = _(ObjectEntries(COMMODITIES)).map(([key, value]) => {
-  return [key, ...ObjectKeys(value.components)];
-}).flatten().uniq();
-var ALL_REACTIONS = _(ObjectKeys(REVERSE_REACTIONS)).sortBy((r) => r === "G" ? 0 : r.length);
 
 // src/room/labManager.ts
 function behavior19(labs, mineral) {

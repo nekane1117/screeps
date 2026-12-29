@@ -287,12 +287,12 @@ export function findTransferTarget(room: Room) {
     ...getLabs(room)
       .filter((l) => l.store.getFreeCapacity(RESOURCE_ENERGY) > 0)
       .run(),
+    //貯蓄順
+    (factory?.store.energy || 0) <= _.floor(TRANSFER_THRESHOLD, -2) ? factory : null,
     // storageにキャッシュ
     (room.storage?.store.energy || 0) < STORAGE_ENERGY_RESERVE && room.storage?.my ? room.storage : null,
     // コントローラー強化
     controllerContaeiner && getCapacityRate(controllerContaeiner) < 0.9 ? controllerContaeiner : null,
-    //貯蓄順
-    (factory?.store.energy || 0) <= _.floor(TRANSFER_THRESHOLD, -2) ? factory : null,
     room.storage,
     ...builder.filter((c) => c.store.getFreeCapacity(RESOURCE_ENERGY) > 0),
     ...upgrader.filter((c) => c.store.getFreeCapacity(RESOURCE_ENERGY) > 0),
