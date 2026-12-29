@@ -2334,6 +2334,7 @@ var behavior14 = (creep) => {
       return withdrawBy2(storage2, creep.memory.mineralType);
     }
   };
+  const factory = findMyStructures(creep.room).factory;
   const modeTO = () => {
     if (!creep.memory.mineralType) {
       return ERR_INVALID_ARGS;
@@ -2352,7 +2353,7 @@ var behavior14 = (creep) => {
       if (!transferTarget) {
         return ERR_INVALID_ARGS;
       }
-      return transferTo(storage, transferTarget);
+      return transferTo(factory && factory.store[transferTarget] < TRANSFER_THRESHOLD ? factory : storage, transferTarget);
     }
   };
   const modeTI = () => {
@@ -2368,7 +2369,7 @@ var behavior14 = (creep) => {
       if (amount <= 0) {
         return ERR_NOT_ENOUGH_RESOURCES;
       }
-      return withdrawBy2(storage, creep.memory.mineralType, amount);
+      return withdrawBy2(factory && factory.store[creep.memory.mineralType] >= TRANSFER_THRESHOLD ? factory : storage, creep.memory.mineralType, amount);
     } else {
       const transferTarget = Object.entries(creep.store).find(([_2, value]) => typeof value === "number" && value > 0)?.[0];
       if (!transferTarget) {

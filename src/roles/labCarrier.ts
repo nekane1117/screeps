@@ -1,6 +1,6 @@
 import { TRANSFER_THRESHOLD } from "../constants";
 import { getTerminalTarget } from "../structures/terminal";
-import { getLabs, isCompound } from "../utils";
+import { findMyStructures, getLabs, isCompound } from "../utils";
 import { customMove } from "../utils/creep";
 
 /**
@@ -151,6 +151,7 @@ const behavior: CreepBehavior = (creep: Creeps) => {
     }
   };
 
+  const factory = findMyStructures(creep.room).factory;
   /**
    * TO:ターミナルから戻すモード
    * */
@@ -176,7 +177,9 @@ const behavior: CreepBehavior = (creep: Creeps) => {
       if (!transferTarget) {
         return ERR_INVALID_ARGS;
       }
-      return transferTo(storage, transferTarget);
+
+      // factoryに無ければfactoryに持っていく
+      return transferTo(factory && factory.store[transferTarget] < TRANSFER_THRESHOLD ? factory : storage, transferTarget);
     }
   };
   /**
@@ -198,7 +201,9 @@ const behavior: CreepBehavior = (creep: Creeps) => {
         // もう不足していないかストレージに無い
         return ERR_NOT_ENOUGH_RESOURCES;
       }
-      return withdrawBy(storage, creep.memory.mineralType, amount);
+
+      // factoryにあればfactoryから持ってくる
+      return withdrawBy(factory && factory.store[creep.memory.mineralType] >= TRANSFER_THRESHOLD ? factory : storage, creep.memory.mineralType, amount);
     } else {
       // ストレージに入れる時は全部入れる
       const transferTarget = Object.entries(creep.store).find(([_, value]) => typeof value === "number" && value > 0)?.[0] as ResourceConstant;
