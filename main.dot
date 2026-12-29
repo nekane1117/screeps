@@ -114,6 +114,7 @@ strict digraph "dependency-cruiser output"{
     subgraph "cluster_src" {label="src" subgraph "cluster_src/structures" {label="structures" "src/structures/index.ts" [label=<index.ts> tooltip="index.ts" URL="src/structures/index.ts" fillcolor="#ddfeff"] } }
     "src/structures/index.ts" -> "src/structures/controller.ts"
     "src/structures/index.ts" -> "src/structures/extractor.ts"
+    "src/structures/index.ts" -> "src/structures/factory.ts"
     "src/structures/index.ts" -> "src/structures/terminal.ts"
     "src/structures/index.ts" -> "src/structures/tower.ts"
     "src/structures/index.ts" -> "src/structures/util.ts"

@@ -3847,8 +3847,56 @@ function isE(s) {
   return s.structureType === STRUCTURE_EXTRACTOR;
 }
 
+// src/structures/factory.ts
+function behaviors4(factory) {
+  logUsage(`factory:${factory.room.name}`, () => {
+    if (!isFactory(factory)) {
+      return console.log(`${factory.id} is not factory`);
+    }
+    const memory = (Memory.factories = Memory.factories || {})[factory.id] = Memory.factories[factory.id] || {};
+    if (memory.lastProduced) {
+      factory.room.visual.text(memory.lastProduced, factory.pos.x, factory.pos.y, {
+        color: "white",
+        font: 0.25
+      });
+    }
+    if (factory.cooldown) {
+      return;
+    }
+    const commodity = _(ObjectEntries(COMMODITIES)).filter(([type, commodity2]) => {
+      return !INGREDIENTS.includes(type) && (commodity2.level || 0) <= (factory.level || 0) && factory.store[type] <= TRANSFER_THRESHOLD && ObjectEntries(commodity2.components).every(([resource, amount]) => factory.store[resource] >= amount);
+    }).sortBy(([_type, commodity2]) => {
+      return -(commodity2.level || 0) * FACTORY_CAPACITY;
+    }).first();
+    if (commodity) {
+      factory.produce(commodity[0]);
+      memory.lastProduced = commodity[0];
+    }
+  });
+}
+function isFactory(s) {
+  return s.structureType === STRUCTURE_FACTORY;
+}
+var INGREDIENTS = [
+  RESOURCE_ENERGY,
+  RESOURCE_POWER,
+  RESOURCE_METAL,
+  RESOURCE_BIOMASS,
+  RESOURCE_SILICON,
+  RESOURCE_MIST,
+  RESOURCE_OPS,
+  RESOURCE_OXYGEN,
+  RESOURCE_HYDROGEN,
+  RESOURCE_ZYNTHIUM,
+  RESOURCE_LEMERGIUM,
+  RESOURCE_UTRIUM,
+  RESOURCE_KEANIUM,
+  RESOURCE_CATALYST,
+  RESOURCE_GHODIUM
+];
+
 // src/structures/tower.ts
-function behaviors4(tower) {
+function behaviors5(tower) {
   if (!isTower(tower)) {
     return console.log(`${tower.id} is not tower`);
   }
@@ -3909,9 +3957,9 @@ function isTower(s) {
 var structures = {
   controller: controller_default,
   extractor: behavior21,
-  // factory,
+  factory: behaviors4,
   terminal: behaviors2,
-  tower: behaviors4
+  tower: behaviors5
 };
 var structures_default = structures;
 
